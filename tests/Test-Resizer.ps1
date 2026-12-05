@@ -90,6 +90,10 @@ try {
             Assert ($cjpeg -and (Get-FileHash $cjpeg -Algorithm SHA256).Hash -eq $vendorHash) 'MozJPEG must be downloaded and match the vendored binary.'
             Assert ((Get-ResizerEncoderName) -eq 'MozJPEG') 'Encoder name must report MozJPEG.'
 
+            # Direct call: an encoder error must surface here instead of hiding behind the fallback.
+            $direct = New-Object Drawing.Bitmap($photo)
+            try { Save-MozJpeg -Bitmap $direct -TargetPath (Join-Path $fixture 'direct.jpg') -JpegQuality 85 -CjpegPath $cjpeg } finally { $direct.Dispose() }
+
             $mozOutput = Join-Path $fixture 'photo-moz.jpg'
             Resize-Jpeg -SourcePath $photo -TargetPath $mozOutput -TargetWidth 1200 -TargetHeight 800 -ResizeMode Pad -JpegQuality 85 -OutputDpi 72
             $mozBytes = [IO.File]::ReadAllBytes($mozOutput)

@@ -44,3 +44,27 @@ SOFTWARE.
 
 
 Digital Xperts logo: supplied from the owner project, used by instruction of Dariusz Trachimowicz.
+
+---
+
+MozJPEG cjpeg encoder (vendor/cjpeg.exe, downloaded by the program on first use)
+
+Unmodified Windows binary from https://github.com/imagemin/mozjpeg-bin, tag v8.0.0, file vendor/win/cjpeg.exe.
+SHA-256: 8D7786A47212A807F71275AAA69D59DFF0E38EC07816BACCAB974E40DCE0574A
+Source code: https://github.com/mozilla/mozjpeg
+
+MozJPEG is covered by the IJG License, the Modified (3-clause) BSD License and the zlib License.
+
+This software is based in part on the work of the Independent JPEG Group.
+
+Copyright (C) 1991-2012 Thomas G. Lane, Guido Vollbeding
+Copyright (C) 1999-2006 MIYASAKA Masaru
+Copyright (C) 2009 Pierre Ossman for Cendio AB
+Copyright (C) 2009-2014 D. R. Commander
+Copyright (C) 2009-2011 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2014 Mozilla Corporation
+Copyright (C) 2013-2014 MIPS Technologies, Inc.
+Copyright (C) 2013 Linaro Limited
+
+The encoder is provided "as is", without warranty of any kind. The names of the IJG, the libjpeg-turbo
+Project, Mozilla and their contributors may not be used to endorse or promote this program.

@@ -315,8 +315,12 @@ function Save-MozJpeg {
         # Output and errors are read while the bitmap is written, so full pipes cannot block.
         $copy = $process.StandardOutput.BaseStream.CopyToAsync($jpeg)
         $errors = $process.StandardError.ReadToEndAsync()
-        $bmp.WriteTo($process.StandardInput.BaseStream)
-        $process.StandardInput.Close()
+        try {
+            $bmp.WriteTo($process.StandardInput.BaseStream)
+            $process.StandardInput.Close()
+        } catch {
+            # The encoder closed its input early; its exit code and message are reported below.
+        }
 
         if (-not $process.WaitForExit(120000)) {
             $process.Kill()
@@ -324,7 +328,7 @@ function Save-MozJpeg {
         }
         $copy.Wait()
         if ($process.ExitCode -ne 0) {
-            throw ('Koder MozJPEG zwrocil blad: ' + $errors.Result)
+            throw ('Koder MozJPEG zwrocil blad {0}: {1}' -f $process.ExitCode, $errors.Result)
         }
 
         $bytes = $jpeg.ToArray()

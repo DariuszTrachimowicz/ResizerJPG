@@ -91,6 +91,7 @@ try {
             Assert ((Get-ResizerEncoderName) -eq 'MozJPEG') 'Encoder name must report MozJPEG.'
 
             # Direct call: an encoder error must surface here instead of hiding behind the fallback.
+            [Console]::InputEncoding = New-Object Text.UTF8Encoding($true)
             $direct = New-Object Drawing.Bitmap($photo)
             try { Save-MozJpeg -Bitmap $direct -TargetPath (Join-Path $fixture 'direct.jpg') -JpegQuality 85 -CjpegPath $cjpeg } finally { $direct.Dispose() }
 

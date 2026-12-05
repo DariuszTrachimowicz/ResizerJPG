@@ -310,6 +310,10 @@ function Save-MozJpeg {
         $process.StartInfo.RedirectStandardInput = $true
         $process.StartInfo.RedirectStandardOutput = $true
         $process.StartInfo.RedirectStandardError = $true
+        # .NET Framework sends the console encoding preamble (UTF-8 BOM) to redirected input, which corrupts the bitmap.
+        if ([Console]::InputEncoding.GetPreamble().Length -gt 0) {
+            [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+        }
         [void]$process.Start()
 
         # Output and errors are read while the bitmap is written, so full pipes cannot block.

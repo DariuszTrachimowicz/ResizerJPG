@@ -9,6 +9,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      # Tests use the built-in codec; Test-Resizer.ps1 enables the real MozJPEG download itself.
+      RESIZER_NO_MOZJPEG: '1'
     steps:
       - uses: actions/checkout@v4
         with:

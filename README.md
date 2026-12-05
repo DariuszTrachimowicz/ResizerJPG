@@ -47,6 +47,8 @@ Po skanowaniu foldery tworza zwijane grupy w lewej kolejce, a w nich widac poszc
 
 Jakosc JPG 85 jest ustawieniem domyslnym. Nizsza jakosc zwykle zmniejsza rozmiar pliku kosztem szczegolow, wyzsza zwykle zwieksza rozmiar. Porownaj `Oryginal` i `Wynik` przed eksportem.
 
+Pliki zapisuje koder MozJPEG: zapis progresywny i mniejszy plik przy tej samej jakosci i tym samym probkowaniu kolorow co wczesniej. Program pobiera koder raz, przy pierwszym uzyciu, z repozytorium projektu, sprawdza sume SHA-256 i zapisuje go w `%LOCALAPPDATA%\DigitalXperts\ResizerJPG\tools`. Bez internetu albo przy bledzie kodera plik zapisuje koder wbudowany w Windows, a zdjecia wychodza jak w wersji 2.2. `Dziennik` podaje nazwe uzytego kodera. Zmienna srodowiskowa `RESIZER_NO_MOZJPEG=1` wylacza MozJPEG.
+
 ### Podglad i zoom
 
 `Wynik` pokazuje finalny JPG wygenerowany do pliku tymczasowego przez ten sam silnik co eksport, w dokladnych wymiarach oraz z wybrana orientacja, dopasowaniem, jakoscia JPG i DPI. Obraz nie jest dodatkowo zmniejszany przed wyswietleniem; plik tymczasowy jest usuwany po odczycie. Nie jest to odczyt wczesniej wyeksportowanego pliku, lecz wynik dla biezacych ustawien.

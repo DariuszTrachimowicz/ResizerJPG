@@ -183,7 +183,7 @@ function Invoke-ResizerQueueExport {
     Assert-TargetAspectRatio -Ratio $Ratio -TargetWidth $TargetWidth -TargetHeight $TargetHeight
     $folders = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     $done = 0; $failed = 0; $attempted = 0; $cancelled = $false
-    $null = & $OnMessage ("Zaznaczonych zdjec: {0}" -f $Items.Count)
+    $null = & $OnMessage ("Zaznaczonych zdjec: {0}, koder: {1}" -f $Items.Count, (Get-ResizerEncoderName))
     foreach ($item in $Items) {
         if (& $ShouldCancel) { $cancelled = $true; break }
         $success = $false; $targetPath = ''; $errorMessage = ''

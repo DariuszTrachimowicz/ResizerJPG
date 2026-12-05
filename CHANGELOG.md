@@ -1,5 +1,13 @@
 # Zmiany
 
+## 2.3.0 - 2026-12-06
+
+- Pliki zapisuje koder MozJPEG: zapis progresywny, zoptymalizowane tablice i mniejszy plik przy tej samej jakosci. Probkowanie kolorow 2x2 zostaje takie jak w koderze Windows.
+- Koder nie wchodzi do paczki ZIP, bo aktualizator przyjmuje stala liste plikow. Program pobiera go raz z repozytorium projektu (plik `vendor/cjpeg.exe` z przypietego commita), sprawdza sume SHA-256 przed uzyciem i trzyma w `%LOCALAPPDATA%\DigitalXperts\ResizerJPG\tools`.
+- Bez internetu, przy zlej sumie albo bledzie kodera plik zapisuje koder wbudowany w Windows. Dziennik eksportu podaje nazwe uzytego kodera. `RESIZER_NO_MOZJPEG=1` wylacza MozJPEG.
+- Wynik ma dokladnie 72 DPI (albo wartosc ustawiona w programie) i nadal nie zawiera profilu ani metadanych.
+- Nota licencyjna MozJPEG w `THIRD-PARTY-NOTICES.txt`. Testy CI pobieraja koder, sprawdzaja sume, zapis progresywny, DPI, naprawe uszkodzonej kopii i powrot do kodera Windows.
+
 ## 2.2.3 - 2026-12-06
 
 - Zdjecia z osadzonym profilem RGB innym niz sRGB (np. Adobe RGB, ProPhoto) sa przeliczane do sRGB przy wczytaniu. Wczesniej program przepisywal wartosci pikseli bez konwersji i takie zdjecia wychodzily wyblakle. Zmiana obejmuje eksport, podglad i miniatury.

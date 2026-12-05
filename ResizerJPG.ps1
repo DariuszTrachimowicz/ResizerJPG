@@ -237,12 +237,135 @@ function Get-JpegCodec {
     return $codec
 }
 
+function Get-ResizerCjpegPath {
+    # MozJPEG is fetched once per computer: the deployed updater only accepts a fixed 15-file ZIP.
+    $sha = '8D7786A47212A807F71275AAA69D59DFF0E38EC07816BACCAB974E40DCE0574A'
+    $url = 'https://raw.githubusercontent.com/DariuszTrachimowicz/ResizerJPG/358a6c3fd70a0a3dab90cc00cfed1548629466ce/vendor/cjpeg.exe'
+
+    if ($env:RESIZER_NO_MOZJPEG) {
+        return $null
+    }
+
+    # AppDomain data is shared by the background runspaces: one download attempt per session.
+    $cached = [AppDomain]::CurrentDomain.GetData('ResizerCjpegPath')
+    if ($null -ne $cached) {
+        if ($cached) { return [string]$cached }
+        return $null
+    }
+
+    $path = ''
+    try {
+        $folder = Join-Path $env:LOCALAPPDATA 'DigitalXperts\ResizerJPG\tools'
+        $candidate = Join-Path $folder ('cjpeg-' + $sha.Substring(0, 12) + '.exe')
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash -ne $sha) {
+            [void](New-Item -ItemType Directory -Path $folder -Force)
+            $temp = $candidate + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $temp -TimeoutSec 20 -Headers @{ 'User-Agent' = 'DigitalXperts-Resizer' }
+                if ((Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash -ne $sha) {
+                    throw 'Niepoprawna suma kontrolna kodera MozJPEG.'
+                }
+                Move-Item -LiteralPath $temp -Destination $candidate -Force
+            } finally {
+                if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
+            }
+        }
+        $path = $candidate
+    } catch {
+        $path = ''
+    }
+
+    [AppDomain]::CurrentDomain.SetData('ResizerCjpegPath', $path)
+    if ($path) { return $path }
+    return $null
+}
+
+function Get-ResizerEncoderName {
+    if (Get-ResizerCjpegPath) { return 'MozJPEG' }
+    return 'wbudowany Windows (MozJPEG niedostepny)'
+}
+
+function Save-MozJpeg {
+    param(
+        [System.Drawing.Bitmap]$Bitmap,
+        [string]$TargetPath,
+        [int]$JpegQuality,
+        [string]$CjpegPath
+    )
+
+    $bmp = New-Object System.IO.MemoryStream
+    $jpeg = New-Object System.IO.MemoryStream
+    $process = New-Object System.Diagnostics.Process
+
+    try {
+        $Bitmap.Save($bmp, [System.Drawing.Imaging.ImageFormat]::Bmp)
+
+        $process.StartInfo.FileName = $CjpegPath
+        # 2x2 keeps the chroma subsampling of the built-in Windows codec.
+        $process.StartInfo.Arguments = '-quality {0} -sample 2x2' -f [Math]::Max(1, [Math]::Min(100, $JpegQuality))
+        $process.StartInfo.UseShellExecute = $false
+        $process.StartInfo.CreateNoWindow = $true
+        $process.StartInfo.RedirectStandardInput = $true
+        $process.StartInfo.RedirectStandardOutput = $true
+        $process.StartInfo.RedirectStandardError = $true
+        [void]$process.Start()
+
+        # Output and errors are read while the bitmap is written, so full pipes cannot block.
+        $copy = $process.StandardOutput.BaseStream.CopyToAsync($jpeg)
+        $errors = $process.StandardError.ReadToEndAsync()
+        $bmp.WriteTo($process.StandardInput.BaseStream)
+        $process.StandardInput.Close()
+
+        if (-not $process.WaitForExit(120000)) {
+            $process.Kill()
+            throw 'Koder MozJPEG nie odpowiada.'
+        }
+        $copy.Wait()
+        if ($process.ExitCode -ne 0) {
+            throw ('Koder MozJPEG zwrocil blad: ' + $errors.Result)
+        }
+
+        $bytes = $jpeg.ToArray()
+        if ($bytes.Length -lt 20 -or $bytes[0] -ne 0xFF -or $bytes[1] -ne 0xD8 -or $bytes[2] -ne 0xFF -or
+            $bytes[3] -ne 0xE0 -or [System.Text.Encoding]::ASCII.GetString($bytes, 6, 4) -ne 'JFIF') {
+            throw 'Koder MozJPEG zwrocil niepoprawny plik.'
+        }
+
+        # cjpeg rounds the BMP density to whole dots per cm (72 DPI becomes 71.12); store exact DPI.
+        $dpiX = [int][Math]::Round($Bitmap.HorizontalResolution)
+        $dpiY = [int][Math]::Round($Bitmap.VerticalResolution)
+        $bytes[13] = 1
+        $bytes[14] = [byte]($dpiX -shr 8)
+        $bytes[15] = [byte]($dpiX -band 0xFF)
+        $bytes[16] = [byte]($dpiY -shr 8)
+        $bytes[17] = [byte]($dpiY -band 0xFF)
+
+        [System.IO.File]::WriteAllBytes($TargetPath, $bytes)
+    } finally {
+        $process.Dispose()
+        $jpeg.Dispose()
+        $bmp.Dispose()
+    }
+}
+
 function Save-Jpeg {
     param(
         [System.Drawing.Bitmap]$Bitmap,
         [string]$TargetPath,
         [int]$JpegQuality
     )
+
+    $cjpeg = Get-ResizerCjpegPath
+    if ($cjpeg) {
+        try {
+            Save-MozJpeg -Bitmap $Bitmap -TargetPath $TargetPath -JpegQuality $JpegQuality -CjpegPath $cjpeg
+            return
+        } catch {
+            # Any encoder failure falls back to the built-in Windows codec below.
+        }
+    }
 
     $codec = Get-JpegCodec
     $encoderParams = New-Object System.Drawing.Imaging.EncoderParameters(1)
@@ -438,7 +561,7 @@ function Invoke-BatchResize {
         & $OnMessage ("Format wyniku: {0} ({1} x {2})" -f $Ratio, $TargetWidth, $TargetHeight)
     }
     & $OnMessage ("Tryb: {0}" -f $(if ($ResizeMode -eq "Crop") { "przyciecie do kadru" } else { "dopasowanie z marginesami" }))
-    & $OnMessage ("Jakosc JPG: {0}, DPI: {1}" -f $JpegQuality, $OutputDpi)
+    & $OnMessage ("Jakosc JPG: {0}, DPI: {1}, koder: {2}" -f $JpegQuality, $OutputDpi, (Get-ResizerEncoderName))
     & $OnMessage ("Folder wynikowy: {0}" -f $DestinationFolder)
 
     $done = 0

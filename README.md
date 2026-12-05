@@ -23,7 +23,8 @@ Domyslny profil **Makalu Sklep** przygotowuje zdjecia do sklepu online:
 - pion **1920 x 2880 px**, poziom **2880 x 1920 px**,
 - automatyczna orientacja z uwzglednieniem EXIF,
 - zachowanie calego zdjecia z bialym tlem,
-- jakosc JPG **85** i **72 DPI** w obu osiach.
+- jakosc JPG **85** i **72 DPI** w obu osiach,
+- kolory w sRGB: osadzony profil RGB (np. Adobe RGB) jest przeliczany, a wynik nie zawiera profilu ani metadanych.
 
 Zmiana parametrow przelacza profil na wlasny. Wybor `Makalu Sklep` przywraca domyslne ustawienia. Formaty 2:3 / 3:2 profilu Makalu sa niezalezne od dodatkowych trybow 9:16 i 16:9.
 

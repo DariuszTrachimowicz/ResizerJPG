@@ -49,7 +49,16 @@ try {
     $image.Dispose()
     $result = Invoke-BatchResize -SourceFolder $fixture -Ratio Auto -ResizeMode Crop -TargetWidth 288 -TargetHeight 192 -JpegQuality 85 -OutputDpi 72 -ShouldCancel { $true } -OnMessage {}
     Assert ($result.Cancelled -and $result.Done -eq 0) 'Cancelled batch must not process another photo.'
-    Write-Host 'PASS: file/folder, orientation, DPI, suffix, collision, recursion, cancellation, unchanged original.'
+    # Fixture: solid sRGB (228,128,16) stored as Adobe RGB numbers (204,127,35) with the profile embedded.
+    $colorOutput = Join-Path $fixture 'adobe_R.jpg'
+    Resize-Jpeg -SourcePath (Join-Path $PSScriptRoot 'fixtures\adobe-rgb.jpg') -TargetPath $colorOutput -TargetWidth 64 -TargetHeight 64 -ResizeMode Pad -JpegQuality 95 -OutputDpi 72
+    $bitmap = New-Object Drawing.Bitmap($colorOutput)
+    $pixel = $bitmap.GetPixel(32, 32)
+    $hasProfile = $bitmap.PropertyIdList -contains 0x8773
+    $bitmap.Dispose()
+    Assert ([Math]::Abs($pixel.R - 228) -le 6 -and [Math]::Abs($pixel.G - 128) -le 6 -and [Math]::Abs($pixel.B - 16) -le 8) "Adobe RGB source must be converted to sRGB, got $($pixel.R),$($pixel.G),$($pixel.B)."
+    Assert (-not $hasProfile) 'Output must stay untagged (sRGB by default).'
+    Write-Host 'PASS: file/folder, orientation, DPI, suffix, collision, recursion, cancellation, unchanged original, sRGB conversion.'
     if ($Ui) { & (Join-Path $PSScriptRoot 'Test-WpfUI.ps1') -ProgramFolder $root }
 } finally {
     $resolvedFixture = [IO.Path]::GetFullPath($fixture)

@@ -1,5 +1,12 @@
 # Zmiany
 
+## 2.2.3 - 2026-12-06
+
+- Zdjecia z osadzonym profilem RGB innym niz sRGB (np. Adobe RGB, ProPhoto) sa przeliczane do sRGB przy wczytaniu. Wczesniej program przepisywal wartosci pikseli bez konwersji i takie zdjecia wychodzily wyblakle. Zmiana obejmuje eksport, podglad i miniatury.
+- Wynik nadal nie zawiera profilu ani metadanych, wiec przegladarki traktuja go jako sRGB. Zdjecia zapisane w sRGB wychodza bez zmian.
+- Zdjec CMYK ta poprawka nie obejmuje: Windows przelicza je bez uzycia profilu.
+- Test regresji z plikiem Adobe RGB sprawdza kolor wyniku i brak profilu.
+
 ## 2.2.2 - 2026-10-01
 
 - Klikany kreator VBS korzysta teraz ze wspolnego kreatora PowerShell: ukryta konsola, oczekiwanie na wynik oraz polskie potwierdzenie lub blad.

@@ -110,7 +110,7 @@ function Get-ResizerQueueItems {
             }
             $image = $null
             try {
-                $image = [Drawing.Image]::FromFile($fullPath)
+                $image = [Drawing.Image]::FromFile($fullPath, $true)
                 Apply-ExifOrientation -Image $image
                 $item.Width = $image.Width; $item.Height = $image.Height
                 $item.Orientation = if ($image.Height -gt $image.Width) { 'Portrait' } else { 'Landscape' }
@@ -224,7 +224,7 @@ function Get-ResizerPreviewData {
     }
     $image = $null; $temp = $null
     try {
-        $image = [Drawing.Image]::FromFile([IO.Path]::GetFullPath($Path))
+        $image = [Drawing.Image]::FromFile([IO.Path]::GetFullPath($Path), $true)
         Apply-ExifOrientation -Image $image
         $sourceWidth = $image.Width; $sourceHeight = $image.Height
         $orientation = if ($sourceHeight -gt $sourceWidth) { 'Portrait' } else { 'Landscape' }

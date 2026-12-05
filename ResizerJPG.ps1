@@ -280,7 +280,8 @@ function Resize-Jpeg {
     $graphics = $null
 
     try {
-        $image = [System.Drawing.Image]::FromFile($SourcePath)
+        # true = GDI+ converts an embedded RGB profile (Adobe RGB, ProPhoto, P3) to sRGB.
+        $image = [System.Drawing.Image]::FromFile($SourcePath, $true)
         Apply-ExifOrientation -Image $image
 
         $canvas = New-Object System.Drawing.Bitmap(

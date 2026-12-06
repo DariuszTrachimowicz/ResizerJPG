@@ -301,7 +301,7 @@ try {
             Assert ($ui.Before.IsChecked -and $ui.CropOverlay.Visibility -eq 'Visible') 'The editor must open on the original preview.'
             Assert ([Math]::Abs($ui.CropFrame.Width - $fieldWidth) -lt 0.01 -and [Math]::Abs($ui.Preview.Width - $fieldWidth) -lt 1 -and -not $ui.CropReset.IsEnabled) 'A 2:3 photo must start filling its field, with no manual setting.'
             $fieldShare = [Math]::Max($fieldWidth / ($ui.PreviewSurface.ActualWidth - 40), $fieldHeight / ($ui.PreviewSurface.ActualHeight - 40))
-            Assert ([Math]::Abs($fieldShare - 0.7) -lt 0.005 -and [Math]::Abs($fieldWidth / $fieldHeight - 1.5) -lt 1e-9) 'The field must take 70 % of the room in the result proportions, leaving the photo around it visible.'
+            Assert ([Math]::Abs($fieldShare - 0.85) -lt 0.005 -and [Math]::Abs($fieldWidth / $fieldHeight - 1.5) -lt 1e-9) 'The field must take 85 % of the room in the result proportions, leaving the photo around it visible.'
             Assert (& $ui.CropDrag.Start ($fieldWidth / 2) ($fieldHeight / 2)) 'The photo can be grabbed.'
             & $ui.CropDrag.Move ($fieldWidth / 2 + 80) ($fieldHeight / 2 + 40)
             & $ui.CropDrag.Stop
@@ -669,6 +669,7 @@ try {
             # The field can be set and seen before any photo is added.
             $ui.Profile.SelectedIndex = 0
             Invoke-ResizerUiEvents
+            Assert ([Math]::Abs([Math]::Max($ui.EmptyField.Width / ($ui.PreviewSurface.ActualWidth - 40), $ui.EmptyField.Height / ($ui.PreviewSurface.ActualHeight - 130)) - 1) -lt 0.01 -and $ui.EmptyField.Width -le $ui.PreviewSurface.ActualWidth -and $ui.EmptyPreview.ActualHeight -le $ui.PreviewSurface.ActualHeight) 'The empty field must be as large as the preview allows and stay inside it with its caption.'
             Assert ($ui.EmptyField.Visibility -eq 'Visible' -and [Math]::Abs($ui.EmptyField.Width / $ui.EmptyField.Height - 1.5) -lt 1e-9 -and $ui.EmptyFieldSize.Text -match '^Pole 2880 . 1920 px' -and $ui.EmptyFieldSize.Text -match '1920 . 2880') 'The empty preview must show the field of the profile and name both of its orientations.'
             $ui.WidthBox.Text = '731'; $ui.HeightBox.Text = '419'
             $ui.HeightBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))

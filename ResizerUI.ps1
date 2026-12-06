@@ -161,7 +161,7 @@ function Show-ResizerWindow {
         # The stage is the photo; while a crop is set it is the result field, kept smaller so the photo around it stays visible.
         $stageWidth=$ui.Preview.Source.PixelWidth; $stageHeight=$ui.Preview.Source.PixelHeight; $room=1.0
         if (Test-CropFrameShown) {
-            try { $target=(Get-PhotoCropRect $ui.Sources.SelectedItem).Target; $stageWidth=$target.Width; $stageHeight=$target.Height; $room=0.7 } catch { }
+            try { $target=(Get-PhotoCropRect $ui.Sources.SelectedItem).Target; $stageWidth=$target.Width; $stageHeight=$target.Height; $room=0.85 } catch { }
         }
         $scale=[Math]::Min($width/$stageWidth,$height/$stageHeight)*$room*$ui.Zoom.Value/100.0
         # 1.0, not 1: with an integer PowerShell rounds the size and the field loses the proportions of the result.
@@ -315,8 +315,8 @@ switch ($kind) {
         $field=$state.EmptyField
         if ($null -eq $field) { $ui.EmptyField.Visibility='Collapsed'; $ui.EmptyFieldSize.Text=''; return }
         $target=$field.Target
-        # 0.6 leaves room for the caption under the field.
-        $scale=0.6*[Math]::Min([Math]::Max(1,$ui.PreviewSurface.ActualWidth-40)/$target.Width,[Math]::Max(1,$ui.PreviewSurface.ActualHeight-40)/$target.Height)
+        # As large as the preview allows; 130 units of height stay for the caption under the field.
+        $scale=[Math]::Min([Math]::Max(1,$ui.PreviewSurface.ActualWidth-40)/$target.Width,[Math]::Max(1,$ui.PreviewSurface.ActualHeight-130)/$target.Height)
         $ui.EmptyField.Width=$target.Width*$scale; $ui.EmptyField.Height=$target.Height*$scale; $ui.EmptyField.Visibility='Visible'
         $ui.EmptyFieldSize.Text=(T 'Pole {0} \u00D7 {1} px') -f $target.Width,$target.Height
         if ($field.Auto -and $target.Width -ne $target.Height) { $ui.EmptyFieldSize.Text+=(T '\nzdj\u0119cia pionowe: {1} \u00D7 {0} px') -f $target.Width,$target.Height }

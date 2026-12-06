@@ -1,5 +1,9 @@
 # Zmiany
 
+## 2.7.1 - 2026-12-06
+
+- Pole w podgladzie jest wieksze. Puste pole przed dodaniem zdjec zajmuje cale dostepne miejsce (z podpisem pod spodem), a pole przy ustawianiu zdjecia 85 % miejsca zamiast 70 %.
+
 ## 2.7.0 - 2026-12-06
 
 - Pole mozna ustawic przed dodaniem zdjec. `Rozmiar pola (wyniku)` z szerokoscia i wysokoscia jest teraz na gorze panelu ustawien, a nie w sekcji `Zaawansowane`. Enter albo wyjscie z okienka zatwierdza wpisany rozmiar.

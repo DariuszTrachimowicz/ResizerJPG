@@ -690,10 +690,12 @@ try {
             $ui.WidthBox.Text = '419'; $ui.HeightBox.Text = '731'
             $ui.HeightBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
             Invoke-ResizerUiEvents
-            Assert ($ui.Mode.SelectedIndex -eq 1 -and [bool]$ui.FitCrop.IsChecked) 'A typed size must open the mode in which photos are placed in the field.'
-            Assert ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.Profile.SelectedIndex -eq 1 -and $ui.EmptyFieldSize.Text -match '^Pole 419 . 731 px$' -and $ui.EmptyField.Width -lt $ui.EmptyField.Height) 'A typed size must give exactly that field, not one turned to its longer side.'
+            Assert ($ui.Mode.SelectedIndex -eq 0 -and [bool]$ui.WorkSeries.IsChecked) 'A typed size must not change the job or the fit.'
+            Assert ([string]$ui.Ratio.SelectedItem.Tag -eq 'Auto' -and $ui.Profile.SelectedIndex -eq 1 -and [string]$ui.Preset.SelectedItem -eq 'Wlasny') 'A typed size must not change the orientation chosen by the user.'
+            Assert ($ui.EmptyFieldSize.Text -match '^Pole 419 . 731 px' -and $ui.EmptyFieldSize.Text -match 'poziome: 731 . 419 px$' -and $ui.EmptyField.Width -lt $ui.EmptyField.Height) 'The empty field must be drawn as typed and name the size photos of the other orientation get.'
             $ui.WidthBox.Text = '731'; $ui.HeightBox.Text = '419'
             $ui.HeightBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            $ui.Ratio.SelectedIndex = 3
             Invoke-ResizerUiEvents
             Assert ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.WidthBox.Text -eq '731' -and $ui.HeightBox.Text -eq '419' -and $ui.SizePair.Visibility -eq 'Collapsed') 'A field that does not turn must keep the entered size and hide the two automatic sizes.'
             # Enter applies the typed size.
@@ -775,7 +777,7 @@ try {
             Assert ($ui.WidthBox.Text -eq '2880' -and $ui.Preset.Items -contains '500 x 1000 (zapisany)' -and -not $ui.RemoveSize.IsEnabled) 'The saved size must stay on the list under the store profile.'
             $ui.Preset.SelectedItem = '500 x 1000 (zapisany)'
             Invoke-ResizerUiEvents
-            Assert ($ui.WidthBox.Text -eq '500' -and $ui.HeightBox.Text -eq '1000' -and [string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.Mode.SelectedIndex -eq 1 -and [string]$ui.Preset.SelectedItem -eq '500 x 1000 (zapisany)' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px$') 'Choosing a saved size must set exactly that field.'
+            Assert ($ui.WidthBox.Text -eq '500' -and $ui.HeightBox.Text -eq '1000' -and [string]$ui.Ratio.SelectedItem.Tag -eq 'Auto' -and $ui.Mode.SelectedIndex -eq 0 -and [string]$ui.Preset.SelectedItem -eq '500 x 1000 (zapisany)' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px') 'Choosing a saved size must set that size and keep the chosen orientation.'
             $ui.WidthBox.Text = 'x'
             Invoke-UiClick $ui.SaveSize
             Invoke-ResizerUiEvents
@@ -786,7 +788,11 @@ try {
             Invoke-UiClick $ui.RemoveSize
             Invoke-ResizerUiEvents
             Assert (@($ui.Preset.Items | Where-Object { $_ -like '*zapisany*' }).Count -eq 0 -and -not $ui.RemoveSize.IsEnabled -and @((Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).Sizes).Count -eq 0) 'Removing must take the size off the list and out of the settings file.'
-            Assert ($ui.WidthBox.Text -eq '500' -and $ui.HeightBox.Text -eq '1000' -and [string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px$') 'Removing a size from the list must leave the field as it is.'
+            Assert ($ui.WidthBox.Text -eq '500' -and $ui.HeightBox.Text -eq '1000' -and [string]$ui.Ratio.SelectedItem.Tag -eq 'Auto' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px') 'Removing a size from the list must leave the field as it is.'
+            # The second job: cropping in a field of exactly the typed size.
+            $ui.WorkField.IsChecked = $true
+            Invoke-ResizerUiEvents
+            Assert ($ui.WidthBox.Text -eq '500' -and $ui.HeightBox.Text -eq '1000' -and $ui.Mode.SelectedIndex -eq 1 -and $ui.Ratio.Visibility -eq 'Collapsed' -and $ui.FitRow.Visibility -eq 'Collapsed' -and $ui.SizePair.Visibility -eq 'Collapsed' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px$') 'The field job must keep the size, crop, and hide the orientation and the fit.'
             # A horizontal photo dropped into the vertical field keeps the field as it was set.
             & $ui.AddSources @($landscape.FullPath)
             Wait-UiIdle $ui 'photo added to a set field'
@@ -797,6 +803,20 @@ try {
             $ui.WidthBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
             Wait-UiIdle $ui 'narrower field with a photo in it'
             Assert ($ui.HeightBox.Text -eq '1000' -and $ui.PhotoDimensions.Text -match ('^Pole 400 . 1000 px . zdj.cie {0} . {1} px$' -f $landscape.OriginalWidth, $landscape.OriginalHeight) -and [Math]::Abs($ui.PreviewStage.Width / $ui.PreviewStage.Height - 0.4) -lt 1e-9) 'Changing the width of the field under a photo must change the width only.'
+            # The reported folder: back in the series job a typed vertical size gives horizontal photos its horizontal form.
+            $ui.WorkSeries.IsChecked = $true
+            Wait-UiIdle $ui 'back to the series job'
+            Assert ($ui.Mode.SelectedIndex -eq 0 -and $ui.Ratio.Visibility -eq 'Visible' -and $ui.FitRow.Visibility -eq 'Visible' -and [string]$ui.Ratio.SelectedItem.Tag -eq 'Auto') 'The series job must bring back its own fit and orientation.'
+            $ui.WidthBox.Text = '472'; $ui.HeightBox.Text = '708'
+            $ui.HeightBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            Wait-UiIdle $ui 'typed vertical size in the series job'
+            $queued = @($ui.QueueItems | Where-Object FullPath -eq $landscape.FullPath)[0]
+            Assert ([string]$ui.Ratio.SelectedItem.Tag -eq 'Auto' -and $ui.Mode.SelectedIndex -eq 0 -and [bool]$ui.WorkSeries.IsChecked -and $queued.Details -match '^708 x 472 px') ('In the series job a horizontal photo must get the horizontal form of a typed vertical size. Got: ' + $queued.Details)
+            $ui.FitCrop.IsChecked = $true
+            Wait-UiIdle $ui 'series crop of the typed size'
+            Assert ([Math]::Abs($ui.PreviewStage.Width / $ui.PreviewStage.Height - 708 / 472) -lt 1e-9 -and $ui.PhotoDimensions.Text -match '^Pole 708 . 472 px .* pole obr.cone do zdj.cia$') 'Cropping a series must turn the field to the photo and say so.'
+            $ui.Profile.SelectedIndex = 0
+            Wait-UiIdle $ui 'store profile after the series crop'
             Invoke-UiClick $ui.ClearSources
             Wait-UiIdle $ui 'clear after the fixed field'
             $ui.Profile.SelectedIndex = 0

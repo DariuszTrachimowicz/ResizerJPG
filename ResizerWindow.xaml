@@ -285,6 +285,11 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
           <StackPanel x:Name="Settings" Margin="20,8,20,4">
             <TextBlock x:Name="InspectorHeading" Text="Ustawienia eksportu" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <!-- Two separate jobs: whole folders by a profile, or one exact field in which photos are placed by hand. -->
+            <Grid x:Name="WorkRow" Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <RadioButton x:Name="WorkSeries" GroupName="WorkMode" Style="{StaticResource FitSegment}" IsChecked="True" ToolTip="Ca&#x0142;e foldery zdj&#x0119;&#x0107; wed&#x0142;ug profilu; pole obraca si&#x0119; do zdj&#x0119;cia"><TextBlock Text="Seria zdj&#x0119;&#x0107;"/></RadioButton>
+              <RadioButton x:Name="WorkField" Grid.Column="1" GroupName="WorkMode" Style="{StaticResource FitSegment}" ToolTip="Pole o dok&#x0142;adnie wpisanym rozmiarze; zdj&#x0119;cie ustawiasz w nim r&#x0119;cznie"><TextBlock Text="Kadrowanie w polu"/></RadioButton>
+            </Grid>
             <TextBlock Text="Profil" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="Profile" SelectedIndex="0" AutomationProperties.Name="Profil eksportu"><ComboBoxItem Content="Makalu Sklep"/><ComboBoxItem Content="W&#x0142;asne ustawienia"/></ComboBox>
             <TextBlock Text="Rozmiar pola (wyniku)" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="Preset" AutomationProperties.Name="Rozmiar bazowy"/>
             <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -300,11 +305,11 @@
               <Border Grid.Column="1" Background="{StaticResource Line}" Margin="0,8"/>
               <StackPanel Grid.Column="2" Margin="10,6,5,6"><TextBlock Text="Poziom" Style="{StaticResource Metadata}"/><TextBlock x:Name="LandscapeSize" Text="2880 &#x00D7; 1920 px" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
             </Grid>
-            <TextBlock Text="Orientacja" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="Ratio" SelectedIndex="0" AutomationProperties.Name="Orientacja zdj&#x0119;cia"><ComboBoxItem Content="Automatyczna (pion albo poziom)" Tag="Auto"/><ComboBoxItem Content="Poziom 16:9" Tag="16:9"/><ComboBoxItem Content="Pion 9:16" Tag="9:16"/><ComboBoxItem Content="Dok&#x0142;adnie wpisany rozmiar" Tag="Fixed"/></ComboBox>
+            <TextBlock x:Name="RatioLabel" Text="Orientacja" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="Ratio" SelectedIndex="0" AutomationProperties.Name="Orientacja zdj&#x0119;cia"><ComboBoxItem Content="Pole obraca si&#x0119; do zdj&#x0119;cia" Tag="Auto"/><ComboBoxItem Content="Poziom 16:9" Tag="16:9"/><ComboBoxItem Content="Pion 9:16" Tag="9:16"/><ComboBoxItem Content="Pole bez obracania" Tag="Fixed"/></ComboBox>
             <TextBlock x:Name="FitLabel" Text="Dopasowanie" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid x:Name="FitRow"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <RadioButton x:Name="FitPad" GroupName="FitMode" Style="{StaticResource FitSegment}" IsChecked="True" ToolTip="Ca&#x0142;e zdj&#x0119;cie na bia&#x0142;ym tle"><StackPanel Orientation="Horizontal"><ContentControl x:Name="PadIcon" Width="16" Height="16" Margin="0,0,5,0"/><TextBlock Text="Ca&#x0142;e zdj&#x0119;cie"/></StackPanel></RadioButton>
-              <RadioButton x:Name="FitCrop" Grid.Column="1" GroupName="FitMode" Style="{StaticResource FitSegment}" ToolTip="Ustaw zdj&#x0119;cie w polu: przesu&#x0144;, powi&#x0119;ksz albo pomniejsz"><StackPanel Orientation="Horizontal"><ContentControl x:Name="CropIcon" Width="16" Height="16" Margin="0,0,5,0"/><TextBlock Text="Ustaw w polu"/></StackPanel></RadioButton>
+              <RadioButton x:Name="FitCrop" Grid.Column="1" GroupName="FitMode" Style="{StaticResource FitSegment}" ToolTip="Przytnij ka&#x017C;de zdj&#x0119;cie do formatu"><StackPanel Orientation="Horizontal"><ContentControl x:Name="CropIcon" Width="16" Height="16" Margin="0,0,5,0"/><TextBlock Text="Przytnij"/></StackPanel></RadioButton>
             </Grid>
             <ComboBox x:Name="Mode" SelectedIndex="0" Visibility="Collapsed"><ComboBoxItem Content="Ca&#x0142;e zdj&#x0119;cie, bia&#x0142;e t&#x0142;o"/><ComboBoxItem Content="Przytnij do formatu"/></ComboBox>
             <StackPanel x:Name="CropPanel" Visibility="Collapsed" Margin="0,10,0,0">

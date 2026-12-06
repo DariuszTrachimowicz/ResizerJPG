@@ -1,5 +1,13 @@
 # Zmiany
 
+## 2.10.0 - 2026-12-06
+
+- Dwa osobne tryby pracy na gorze panelu: `Seria zdjec` i `Kadrowanie w polu`.
+- `Seria zdjec` (domyslny, profil `Makalu Sklep`): wpisany albo zapisany rozmiar nie zmienia juz orientacji. Pole obraca sie do zdjecia, wiec poziome zdjecia dostaja poziomy wynik takze po wpisaniu rozmiaru pionowego. W 2.8.0 i 2.9.0 wpisanie rozmiaru po cichu przelaczalo orientacje na staly rozmiar i caly folder zdjec poziomych wychodzil jako pionowy.
+- `Kadrowanie w polu`: pole ma dokladnie wpisany rozmiar i nie obraca sie, a zdjecie ustawia sie w nim recznie. Orientacja i dopasowanie sa w tym trybie ukryte.
+- Puste pole w podgladzie jest rysowane tak, jak wpisano, i w serii podaje tez rozmiar dla zdjec o drugiej orientacji. Naglowek podgladu pisze `pole obrocone do zdjecia`, gdy wynik ma zamienione boki.
+- Nazwy orientacji: `Pole obraca sie do zdjecia`, `Pole bez obracania`. Dopasowanie `Ustaw w polu` w serii nazywa sie znow `Przytnij`.
+
 ## 2.9.0 - 2026-12-06
 
 - Wlasne rozmiary pola mozna zapisac na liscie. `Zapisz rozmiar` dodaje wpisana szerokosc i wysokosc do listy `Rozmiar pola (wyniku)`; zapisane pozycje maja dopisek `(zapisany)` i sa pamietane miedzy uruchomieniami programu.

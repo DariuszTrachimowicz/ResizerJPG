@@ -43,7 +43,7 @@ function Show-ResizerWindow {
     $view=[Windows.Data.ListCollectionView]::new($photos)
     [void]$view.GroupDescriptions.Add([Windows.Data.PropertyGroupDescription]::new('SourceRoot'))
     $ui.Sources.ItemsSource=$view; $ui.Filmstrip.ItemsSource=$photos
-    $state=@{EmptyField=$null;
+    $state=@{EmptyField=$null;SeriesMode=0;
         Busy=$false; Scanning=$false; PreviewBusy=$false; Updating=$false; Closed=$false; Ready=$false
         Downloading=$false; Installing=$false; NetworkBusy=$false; CloseRequested=$false; Cancelling=$false; InvalidControl=$null
         Paths=(New-Object 'Collections.Generic.List[string]'); QueueItems=$photos; ItemByPath=@{}
@@ -152,6 +152,8 @@ function Show-ResizerWindow {
         }
         $options.Ratio=[string]$ui.Ratio.SelectedItem.Tag
         $options.Mode=if ($ui.Mode.SelectedIndex -eq 0) { 'Pad' } else { 'Crop' }
+        # "Crop in a field" is its own job: the field has exactly the typed size and never turns to the photo.
+        if ($ui.WorkField.IsChecked) { $options.Ratio='Fixed'; $options.Mode='Crop' }
         try { Assert-TargetAspectRatio $options.Ratio $options.Width $options.Height } catch { $state.InvalidControl=$ui.WidthBox; throw }
         return $options
     }
@@ -206,6 +208,7 @@ function Show-ResizerWindow {
                 $shown=$ui.Sources.SelectedItem; $target=(Get-PhotoCropRect $shown).Target; $stageWidth=$target.Width; $stageHeight=$target.Height; $room=0.85
                 # The heading names the field, so its size can be checked against what was typed.
                 $ui.PhotoDimensions.Text=(T 'Pole {0} \u00D7 {1} px | zdj\u0119cie {2} \u00D7 {3} px') -f $target.Width,$target.Height,$shown.OriginalWidth,$shown.OriginalHeight
+                if ($target.Width -ne [int]$ui.WidthBox.Text) { $ui.PhotoDimensions.Text+=(T ' | pole obr\u00F3cone do zdj\u0119cia') }
             } catch { }
         }
         $scale=[Math]::Min($width/$stageWidth,$height/$stageHeight)*$room*$ui.Zoom.Value/100.0
@@ -349,12 +352,12 @@ switch ($kind) {
         $state.Tasks.Add($task)
     }
     function Update-EmptyField([switch]$Resized) {
-        # With no photo selected the empty preview shows the field: an automatic orientation shows its landscape form.
+        # With no photo selected the empty preview shows the field as typed; an automatic orientation names its turned form too.
         # A resized window redraws the size last applied, not what is being typed into the boxes.
         if (-not $Resized) {
             $state.EmptyField=$null
             if ($null -eq $ui.Sources.SelectedItem) {
-                try { $options=Get-ExportOptions; $state.EmptyField=@{Target=(Get-TargetSizeForRatio $options.Ratio $options.Width $options.Height 'Landscape');Auto=$options.Ratio -eq 'Auto'} } catch { }
+                try { $options=Get-ExportOptions; $state.EmptyField=@{Target=[pscustomobject]@{Width=$options.Width;Height=$options.Height};Auto=$options.Ratio -eq 'Auto'} } catch { }
             }
         }
         $field=$state.EmptyField
@@ -364,7 +367,7 @@ switch ($kind) {
         $scale=[Math]::Min([Math]::Max(1,$ui.PreviewSurface.ActualWidth-40)/$target.Width,[Math]::Max(1,$ui.PreviewSurface.ActualHeight-130)/$target.Height)
         $ui.EmptyField.Width=$target.Width*$scale; $ui.EmptyField.Height=$target.Height*$scale; $ui.EmptyField.Visibility='Visible'
         $ui.EmptyFieldSize.Text=(T 'Pole {0} \u00D7 {1} px') -f $target.Width,$target.Height
-        if ($field.Auto -and $target.Width -ne $target.Height) { $ui.EmptyFieldSize.Text+=(T '\nzdj\u0119cia pionowe: {1} \u00D7 {0} px') -f $target.Width,$target.Height }
+        if ($field.Auto -and $target.Width -ne $target.Height) { $ui.EmptyFieldSize.Text+=(T '\nzdj\u0119cia {2}: {1} \u00D7 {0} px') -f $target.Width,$target.Height,$(if ($target.Width -gt $target.Height) { 'pionowe' } else { 'poziome' }) }
     }
     function Request-Preview {
         if ($state.Updating -or $state.Closed) { return }
@@ -372,7 +375,7 @@ switch ($kind) {
         # Settings were just applied: a size typed before that no longer waits to be applied.
         $ui.WidthBox.Tag=$false; $ui.HeightBox.Tag=$false
         # The two sizes of the automatic orientation mean nothing for a field that does not turn.
-        $ui.SizePair.Visibility=if ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed') { 'Collapsed' } else { 'Visible' }
+        $ui.SizePair.Visibility=if ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -or $ui.WorkField.IsChecked) { 'Collapsed' } else { 'Visible' }
         # Every settings change comes through here; a frame drag started under the old settings ends.
         Stop-CropDrag
         $state.PreviewSequence++
@@ -528,7 +531,8 @@ switch ($kind) {
     $workTimer.Start()
 
     function Set-Custom { if (-not $state.Updating) { $ui.Profile.SelectedIndex=1 } }
-    function Set-Presets {
+    # KeepSize rebuilds the list (saved sizes changed) without touching the size in the boxes.
+    function Set-Presets([switch]$KeepSize) {
         $wasUpdating=$state.Updating; $state.Updating=$true
         try {
             $ui.Preset.Items.Clear()
@@ -541,6 +545,7 @@ switch ($kind) {
             }
             foreach ($size in $sizes) { [void]$ui.Preset.Items.Add($size) }
             foreach ($size in $savedSizes) { [void]$ui.Preset.Items.Add("$size (zapisany)") }
+            if ($KeepSize) { $ui.Preset.SelectedItem='Wlasny'; return }
             $ui.Preset.SelectedIndex=0
             if ($ui.Preset.SelectedItem -match '^(\d+) x (\d+)$') { $ui.WidthBox.Text=$Matches[1]; $ui.HeightBox.Text=$Matches[2] }
         } finally { $state.Updating=$wasUpdating }
@@ -548,12 +553,27 @@ switch ($kind) {
     $ui.Profile.Add_SelectionChanged({
         if ($state.Updating -or $ui.Profile.SelectedIndex -ne 0) { return }
         $state.Updating=$true
-        try { $ui.Ratio.SelectedIndex=0; Set-Presets; $ui.Mode.SelectedIndex=0; $ui.FitPad.IsChecked=$true; $ui.Quality.Value=85; $ui.QualityNumber.Text='85'; $ui.DpiBox.Text='72' } finally { $state.Updating=$false }
+        # The store profile is a series job.
+        try { $ui.WorkSeries.IsChecked=$true; $state.SeriesMode=0; Update-WorkMode; $ui.Ratio.SelectedIndex=0; Set-Presets; $ui.Mode.SelectedIndex=0; $ui.FitPad.IsChecked=$true; $ui.Quality.Value=85; $ui.QualityNumber.Text='85'; $ui.DpiBox.Text='72' } finally { $state.Updating=$false }
         Request-Preview
     })
     # A field of an exact size is there to place photos in, so it opens the mode that shows it; that mode requests the preview.
-    function Show-FieldMode { if ($ui.Mode.SelectedIndex -ne 1) { $ui.Mode.SelectedIndex=1 } else { Request-Preview } }
-    $ui.Ratio.Add_SelectionChanged({ if (-not $state.Updating) { Set-Custom; Set-Presets; if ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed') { Show-FieldMode } else { Request-Preview } } })
+    # The series job keeps its orientation and fit; the field job hides them, because there the field is exact and photos are cropped to it.
+    function Update-WorkMode {
+        $visibility=if ($ui.WorkField.IsChecked) { 'Collapsed' } else { 'Visible' }
+        foreach ($control in @($ui.RatioLabel,$ui.Ratio,$ui.FitLabel,$ui.FitRow)) { $control.Visibility=$visibility }
+    }
+    $ui.WorkField.Add_Checked({
+        if ($state.Updating) { return }
+        $state.SeriesMode=$ui.Mode.SelectedIndex; Update-WorkMode
+        if ($ui.Mode.SelectedIndex -ne 1) { $ui.Mode.SelectedIndex=1 } else { Request-Preview }
+    })
+    $ui.WorkSeries.Add_Checked({
+        if ($state.Updating -or -not $state.Ready) { return }
+        Update-WorkMode
+        if ($ui.Mode.SelectedIndex -ne $state.SeriesMode) { $ui.Mode.SelectedIndex=$state.SeriesMode } else { Request-Preview }
+    })
+    $ui.Ratio.Add_SelectionChanged({ if (-not $state.Updating) { Set-Custom; Set-Presets; Request-Preview } })
     $ui.Preset.Add_SelectionChanged({
         if ($state.Updating) { return }
         Set-Custom
@@ -561,15 +581,16 @@ switch ($kind) {
         if ($ui.Preset.SelectedItem -match '^(\d+) x (\d+)$') { $state.Updating=$true; $ui.WidthBox.Text=$Matches[1]; $ui.HeightBox.Text=$Matches[2]; $state.Updating=$false }
         Request-Preview
     })
-    # A saved size is an exact field: it fills the boxes, stops the field from turning and opens the mode that shows it.
+    # A saved size fills the boxes. The orientation and the job stay as chosen:
+    # switching it behind the user's back once sent a folder of horizontal photos into a vertical field.
     function Select-SavedSize([string]$Size) {
         $state.Updating=$true
         try {
             $parts=$Size -split ' x '; $ui.WidthBox.Text=$parts[0]; $ui.HeightBox.Text=$parts[1]
-            $ui.Ratio.SelectedIndex=3; Set-Presets
+            Set-Presets -KeepSize
             $ui.Preset.SelectedItem="$Size (zapisany)"
         } finally { $state.Updating=$false }
-        Show-FieldMode
+        Request-Preview
     }
     $ui.SaveSize.Add_Click({
         $width=0; $height=0
@@ -584,7 +605,7 @@ switch ($kind) {
         try { Save-Settings -Remove $Matches[1] } catch { $ui.Status.Text='Nie udalo sie zapisac listy rozmiarow: '+$_.Exception.Message; return }
         # The field stays as it is; only the list entry goes.
         $state.Updating=$true
-        try { Set-Presets } finally { $state.Updating=$false }
+        try { Set-Presets -KeepSize } finally { $state.Updating=$false }
         Request-Preview
     })
     foreach ($box in @($ui.WidthBox,$ui.HeightBox)) {
@@ -598,10 +619,10 @@ switch ($kind) {
             if ($state.Updating -or $sender.Tag -ne $true) { return }
             $sender.Tag=$false
             Set-Custom
-            # A typed size is the field itself: the orientation stops turning it or asking for 16:9.
+            # The orientation stays as chosen; only the list stops naming a ready size.
             $state.Updating=$true
-            try { $ui.Ratio.SelectedIndex=3; Set-Presets } finally { $state.Updating=$false }
-            Show-FieldMode
+            try { $ui.Preset.SelectedItem='Wlasny' } finally { $state.Updating=$false }
+            Request-Preview
         })
     }
     $ui.Quality.Add_ValueChanged({ if ($state.Updating) { return }; Set-Custom; $ui.QualityNumber.Text=[string][int]$ui.Quality.Value; Request-Preview })

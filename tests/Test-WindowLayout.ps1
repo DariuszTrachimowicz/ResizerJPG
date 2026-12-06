@@ -16,7 +16,7 @@ function Named([string]$name) { return $xml.SelectSingleNode("//*[@x:Name='$name
 # These are the event/binding boundary owned by ResizerUI, not template-local names.
 $required = @(
     'MainLayout','QueueColumn','InspectorColumn','Sources','SourceCount','SelectAll','Before','After','Preview','PreviewSurface','PreviewScroll',
-    'EmptyPreview','EmptyText','EmptyField','EmptyFieldSize','SaveSize','RemoveSize','DropHighlight','Profile','PortraitSize','LandscapeSize','Ratio','Preset',
+    'EmptyPreview','EmptyText','EmptyField','EmptyFieldSize','SaveSize','RemoveSize','WorkSeries','WorkField','RatioLabel','FitRow','DropHighlight','Profile','PortraitSize','LandscapeSize','Ratio','Preset',
     'WidthBox','HeightBox','DpiBox','Quality','QualityNumber','Mode','FitPad','FitCrop','CropPanel','CropAnchor','CropZoom','CropFill','CropWhole','CropEdit','CropReset','PreviewStage','CropOverlay','CropShade','CropFrame',
     'DimensionsExpander','Settings','BrandLink','BrandLogo','UpdatesButton','UpdatesCaption',
     'VersionFooter','InstalledVersion','RepositoryLink','UpdateOverlay','CheckUpdate','InstallUpdate',

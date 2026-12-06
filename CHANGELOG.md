@@ -1,5 +1,12 @@
 # Zmiany
 
+## 2.7.0 - 2026-12-06
+
+- Pole mozna ustawic przed dodaniem zdjec. `Rozmiar pola (wyniku)` z szerokoscia i wysokoscia jest teraz na gorze panelu ustawien, a nie w sekcji `Zaawansowane`. Enter albo wyjscie z okienka zatwierdza wpisany rozmiar.
+- Pusty podglad pokazuje pole w proporcjach wyniku razem z jego wymiarami, wiec widac je jeszcze przed dodaniem pierwszego zdjecia.
+- Nowa orientacja `Stala (pole sie nie obraca)`: kazde zdjecie, pionowe i poziome, trafia do pola o dokladnie wpisanych wymiarach, w dowolnych proporcjach. Dzieki temu pionowe zdjecie mozna wlozyc w poziome pole i odwrotnie.
+- Orientacja `Automatyczna` i profil `Makalu Sklep` dzialaja jak dotad.
+
 ## 2.6.0 - 2026-12-06
 
 - Kadrowanie dziala teraz jak ramka w programie graficznym: pole o wymiarach wyniku stoi w miejscu, a zdjecie przesuwa sie i skaluje pod nim. Wczesniej bylo odwrotnie, ramka jezdzila po nieruchomym zdjeciu.

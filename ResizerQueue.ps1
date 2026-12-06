@@ -280,7 +280,7 @@ function Invoke-ResizerQueueExport {
     param(
         [Parameter(Mandatory=$true)][AllowEmptyCollection()][object[]]$Items,
         [string]$DestinationFolder = '',
-        [ValidateSet('Auto','16:9','9:16')][string]$Ratio = 'Auto',
+        [ValidateSet('Auto','16:9','9:16','Fixed')][string]$Ratio = 'Auto',
         [ValidateSet('Pad','Crop')][string]$ResizeMode = 'Pad',
         [int]$TargetWidth = 2880, [int]$TargetHeight = 1920,
         [ValidateRange(1,100)][int]$JpegQuality = 85,
@@ -327,7 +327,7 @@ function Get-ResizerPreviewData {
         if (-not $settings.ContainsKey($key)) { throw "Nieznana opcja podgladu: $key" }
         $settings[$key] = $Options[$key]
     }
-    if ($settings.Ratio -notin @('Auto','16:9','9:16') -or $settings.Mode -notin @('Pad','Crop')) { throw 'Nieprawidlowe proporcje lub tryb podgladu.' }
+    if ($settings.Ratio -notin @('Auto','16:9','9:16','Fixed') -or $settings.Mode -notin @('Pad','Crop')) { throw 'Nieprawidlowe proporcje lub tryb podgladu.' }
     Assert-TargetAspectRatio -Ratio $settings.Ratio -TargetWidth $settings.Width -TargetHeight $settings.Height
     if ([int]$settings.Quality -lt 1 -or [int]$settings.Quality -gt 100 -or [int]$settings.Dpi -lt 1 -or [int]$settings.Dpi -gt 600) {
         throw 'Nieprawidlowa jakosc JPG lub DPI.'

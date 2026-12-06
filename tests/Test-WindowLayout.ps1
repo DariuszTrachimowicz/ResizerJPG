@@ -16,7 +16,7 @@ function Named([string]$name) { return $xml.SelectSingleNode("//*[@x:Name='$name
 # These are the event/binding boundary owned by ResizerUI, not template-local names.
 $required = @(
     'MainLayout','QueueColumn','InspectorColumn','Sources','SourceCount','SelectAll','Before','After','Preview','PreviewSurface','PreviewScroll',
-    'EmptyPreview','EmptyText','DropHighlight','Profile','PortraitSize','LandscapeSize','Ratio','Preset',
+    'EmptyPreview','EmptyText','EmptyField','EmptyFieldSize','DropHighlight','Profile','PortraitSize','LandscapeSize','Ratio','Preset',
     'WidthBox','HeightBox','DpiBox','Quality','QualityNumber','Mode','FitPad','FitCrop','CropPanel','CropAnchor','CropZoom','CropFill','CropWhole','CropEdit','CropReset','PreviewStage','CropOverlay','CropShade','CropFrame',
     'DimensionsExpander','Settings','BrandLink','BrandLogo','UpdatesButton','UpdatesCaption',
     'VersionFooter','InstalledVersion','RepositoryLink','UpdateOverlay','CheckUpdate','InstallUpdate',
@@ -57,9 +57,11 @@ foreach ($name in @('Output','OutputFilename')) { Assert ((Named $name).IsReadOn
 Assert ((Named 'OutputFilename').Text -match '_R\.jpg$') 'Output filename example must preserve the _R suffix.'
 Assert ((Named 'Cancel').Visibility -eq 'Collapsed' -and $null -ne (Named 'Cancel').SelectSingleNode('.//w:TextBlock[@Text="Zatrzymaj"]', $ns)) 'Stop must be collapsed initially and have a visible word label when active.'
 Assert ((Named 'Zoom').Minimum -eq '100' -and (Named 'Zoom').Maximum -eq '400') 'Zoom must be fit-relative 100 to 400 percent.'
-foreach ($name in @('WidthBox','HeightBox','DpiBox','Preset')) {
-    Assert ($null -ne (Named $name).SelectSingleNode('ancestor::w:Expander[@x:Name="DimensionsExpander"]', $ns)) "$name must remain in advanced settings."
+Assert ($null -ne (Named 'DpiBox').SelectSingleNode('ancestor::w:Expander[@x:Name="DimensionsExpander"]', $ns)) 'DpiBox must remain in advanced settings.'
+foreach ($name in @('WidthBox','HeightBox','Preset')) {
+    Assert ($null -eq (Named $name).SelectSingleNode('ancestor::w:Expander', $ns)) "$name sets the field, so it must be visible without opening advanced settings."
 }
+Assert ($null -ne (Named 'Ratio').SelectSingleNode('w:ComboBoxItem[@Tag="Fixed"]', $ns)) 'Orientation must offer a field that does not turn with the photo.'
 foreach ($target in @('Button','RadioButton','ComboBox','CheckBox','TextBox','Slider')) {
     $style = $xml.SelectSingleNode("//w:Window.Resources/w:Style[@TargetType='$target']", $ns)
     Assert ($null -ne $style) "$target must have a shared accessible style."

@@ -43,7 +43,7 @@ function Show-ResizerWindow {
     $view=[Windows.Data.ListCollectionView]::new($photos)
     [void]$view.GroupDescriptions.Add([Windows.Data.PropertyGroupDescription]::new('SourceRoot'))
     $ui.Sources.ItemsSource=$view; $ui.Filmstrip.ItemsSource=$photos
-    $state=@{
+    $state=@{EmptyField=$null;
         Busy=$false; Scanning=$false; PreviewBusy=$false; Updating=$false; Closed=$false; Ready=$false
         Downloading=$false; Installing=$false; NetworkBusy=$false; CloseRequested=$false; Cancelling=$false; InvalidControl=$null
         Paths=(New-Object 'Collections.Generic.List[string]'); QueueItems=$photos; ItemByPath=@{}
@@ -303,8 +303,28 @@ switch ($kind) {
         $task=[pscustomobject]@{Kind=$Kind;Data=$Data;Token=$Token;PowerShell=$ps;Control=$control;Events=$events;Handle=$ps.BeginInvoke()}
         $state.Tasks.Add($task)
     }
+    function Update-EmptyField([switch]$Resized) {
+        # With no photo selected the empty preview shows the field: an automatic orientation shows its landscape form.
+        # A resized window redraws the size last applied, not what is being typed into the boxes.
+        if (-not $Resized) {
+            $state.EmptyField=$null
+            if ($null -eq $ui.Sources.SelectedItem) {
+                try { $options=Get-ExportOptions; $state.EmptyField=@{Target=(Get-TargetSizeForRatio $options.Ratio $options.Width $options.Height 'Landscape');Auto=$options.Ratio -eq 'Auto'} } catch { }
+            }
+        }
+        $field=$state.EmptyField
+        if ($null -eq $field) { $ui.EmptyField.Visibility='Collapsed'; $ui.EmptyFieldSize.Text=''; return }
+        $target=$field.Target
+        # 0.6 leaves room for the caption under the field.
+        $scale=0.6*[Math]::Min([Math]::Max(1,$ui.PreviewSurface.ActualWidth-40)/$target.Width,[Math]::Max(1,$ui.PreviewSurface.ActualHeight-40)/$target.Height)
+        $ui.EmptyField.Width=$target.Width*$scale; $ui.EmptyField.Height=$target.Height*$scale; $ui.EmptyField.Visibility='Visible'
+        $ui.EmptyFieldSize.Text=(T 'Pole {0} \u00D7 {1} px') -f $target.Width,$target.Height
+        if ($field.Auto -and $target.Width -ne $target.Height) { $ui.EmptyFieldSize.Text+=(T '\nzdj\u0119cia pionowe: {1} \u00D7 {0} px') -f $target.Width,$target.Height }
+    }
     function Request-Preview {
         if ($state.Updating -or $state.Closed) { return }
+        # The two sizes of the automatic orientation mean nothing for a field that does not turn.
+        $ui.SizePair.Visibility=if ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed') { 'Collapsed' } else { 'Visible' }
         # Every settings change comes through here; a frame drag started under the old settings ends.
         Stop-CropDrag
         $state.PreviewSequence++
@@ -314,7 +334,7 @@ switch ($kind) {
             $ui.EmptyText.Text=if ($state.Scanning) { 'Skanowanie...' } else { T 'Brak zdj\u0119\u0107' }
             $ui.PhotoName.Text=''; $ui.PhotoDimensions.Text=''; $ui.PreviewTitle.Text='Podglad'
             if ($ui.ContainsKey('SourcePath')) { $ui.SourcePath.Text='' }
-            Update-Output; Update-Counts; Update-CropUi; return
+            Update-Output; Update-Counts; Update-CropUi; Update-EmptyField; return
         }
         $ui.PhotoName.Text=$selected.Name; $ui.PhotoName.ToolTip=$selected.FullPath
         $ui.SourcePath.Text=$selected.FullPath
@@ -448,7 +468,7 @@ switch ($kind) {
                 }
             } catch {
                 if ($task.Kind -eq 'Scan' -and $task.Token -eq $state.ScanSequence) { $state.Scanning=$false; $state.Cancelling=$false; $ui.Progress.IsIndeterminate=$false }
-                if ($task.Kind -eq 'Preview' -and $task.Token -eq $state.PreviewSequence) { $state.PreviewBusy=$false; $ui.EmptyText.Text=T 'Podgl\u0105d niedost\u0119pny'; $ui.EmptyPreview.Visibility='Visible'; $ui.Preview.Source=$null; Stop-CropDrag; Update-CropOverlay }
+                if ($task.Kind -eq 'Preview' -and $task.Token -eq $state.PreviewSequence) { $state.PreviewBusy=$false; $ui.EmptyText.Text=T 'Podgl\u0105d niedost\u0119pny'; $ui.EmptyPreview.Visibility='Visible'; $ui.Preview.Source=$null; Stop-CropDrag; Update-CropOverlay; Update-EmptyField }
                 if ($task.Kind -eq 'Export') { $state.Busy=$false; $state.Cancelling=$false; $state.ExportWatch.Stop() }
                 if (($task.Kind -ne 'Preview' -or $task.Token -eq $state.PreviewSequence) -and ($task.Kind -ne 'Scan' -or $task.Token -eq $state.ScanSequence)) { $ui.Status.Text=$_.Exception.Message; Announce-Status }
                 Set-ControlState
@@ -467,6 +487,8 @@ switch ($kind) {
             $sizes=switch ([string]$ui.Ratio.SelectedItem.Tag) {
                 '9:16' { @('1080 x 1920','900 x 1600','720 x 1280','1440 x 2560','Wlasny') }
                 '16:9' { @('1920 x 1080','1600 x 900','1280 x 720','2560 x 1440','Wlasny') }
+                # 'Wlasny' first: choosing a field that does not turn keeps the size already entered.
+                'Fixed' { @('Wlasny','2880 x 1920','1920 x 2880','1920 x 1080','1080 x 1920','1080 x 1080') }
                 default { @('2880 x 1920','1619 x 1080','1920 x 1080','1280 x 720','Wlasny') }
             }
             foreach ($size in $sizes) { [void]$ui.Preset.Items.Add($size) }
@@ -488,6 +510,8 @@ switch ($kind) {
         Request-Preview
     })
     foreach ($box in @($ui.WidthBox,$ui.HeightBox)) {
+        # Enter applies the typed size, like leaving the box.
+        $box.Add_KeyDown({ param($sender,$e) if ($e.Key -eq 'Return') { [void]$ui.Preset.Focus() } })
         $box.Add_LostFocus({ if ($state.Updating) { return }; Set-Custom; $state.Updating=$true; $ui.Preset.SelectedItem='Wlasny'; $state.Updating=$false; Request-Preview })
     }
     $ui.Quality.Add_ValueChanged({ if ($state.Updating) { return }; Set-Custom; $ui.QualityNumber.Text=[string][int]$ui.Quality.Value; Request-Preview })
@@ -653,7 +677,7 @@ switch ($kind) {
     $ui.ZoomOut.Add_Click({ $ui.Zoom.Value=[Math]::Max($ui.Zoom.Minimum,$ui.Zoom.Value-25) })
     $ui.FitView.Add_Click({ $ui.Zoom.Value=100; $ui.PreviewScroll.ScrollToHorizontalOffset(0); $ui.PreviewScroll.ScrollToVerticalOffset(0); Update-Zoom })
     # A resized surface moves the centred field even when its width stays the same, so it ends a running gesture.
-    $ui.PreviewSurface.Add_SizeChanged({ Stop-CropDrag; Update-Zoom })
+    $ui.PreviewSurface.Add_SizeChanged({ Stop-CropDrag; Update-Zoom; Update-EmptyField -Resized })
     $ui.PreviewScroll.Add_PreviewMouseWheel({
         param($sender,$eventArgs)
         if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) { $ui.Zoom.Value=[Math]::Max(100,[Math]::Min(400,$ui.Zoom.Value+$(if ($eventArgs.Delta -gt 0) { 25 } else { -25 }))); $eventArgs.Handled=$true }

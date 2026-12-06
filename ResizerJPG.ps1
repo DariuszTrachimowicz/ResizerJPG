@@ -4,7 +4,7 @@
 param(
     [string]$InputFolder = "",
     [string]$OutputFolder = "",
-    [ValidateSet("16:9", "9:16", "Auto")]
+    [ValidateSet("16:9", "9:16", "Auto", "Fixed")]
     [string]$AspectRatio = "Auto",
     [ValidateSet("Crop", "Pad")]
     [string]$Mode = "Pad",
@@ -127,7 +127,8 @@ function Assert-TargetAspectRatio {
         throw "Szerokosc i wysokosc musza byc wieksze od zera."
     }
 
-    if ($Ratio -eq "Auto") {
+    # Fixed: the field has exactly the given size for every photo, whatever its orientation or proportions.
+    if ($Ratio -in @("Auto", "Fixed")) {
         return
     }
 

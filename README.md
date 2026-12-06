@@ -35,7 +35,7 @@ Po lewej jest kolejka konkretnych zdjec, grupowana wedlug folderow zrodlowych. G
 1. Dodaj folder lub pliki JPG/JPEG do kolejki. Mozesz tez przeciagnac kilka plikow/folderow na okno lub skrot. Skanowanie i tworzenie miniatur odbywa sie w tle; opcja `Podfoldery` jest domyslnie wlaczona.
 2. Kliknij zdjecie w kolejce lub filmstripie, aby je podejrzec. Strzalki przechodza po zdjeciach calej kolejki, nie tylko jednego folderu. `Oryginal / Wynik` przelacza widok przed i po przetwarzaniu.
 3. Checkbox przy zdjeciu decyduje tylko o jego eksporcie. Wybor zdjecia do podgladu jest niezalezny: mozna podejrzec zdjecie odznaczone, a jego klikniecie nie zaznacza go do eksportu. Checkbox nad kolejka zaznacza lub odznacza wszystkie zdjecia. Usuniecie zdjecia z kolejki i `Wyczysc` nie usuwaja plikow z dysku.
-4. W prawym panelu ustaw profil, orientacje, dopasowanie i jakosc JPG. DPI, presety oraz szerokosc/wysokosc sa w sekcji `Zaawansowane`.
+4. W prawym panelu ustaw profil, orientacje, dopasowanie i jakosc JPG. `Rozmiar pola (wyniku)` to szerokosc i wysokosc wyniku: mozna go ustawic przed dodaniem zdjec, a pusty podglad od razu pokazuje pole w tych proporcjach. DPI jest w sekcji `Zaawansowane`.
 5. Kliknij `Eksportuj N zdjec`, aby zapisac tylko zaznaczone pozycje. Eksport pracuje w tle. `Zatrzymaj` zglasza kooperacyjne zatrzymanie skanowania lub eksportu; nie przerywa zapisu biezacego zdjecia. Zamkniecie okna podczas tej pracy rowniez czeka na jej bezpieczne zakonczenie. Dziennik zawiera szczegoly i bledy.
 6. `Otworz wynik` otwiera folder wynikowy, a przy kilku folderach pozwala wybrac jeden z menu.
 
@@ -50,7 +50,7 @@ Dopasowanie `Przytnij` dziala jak ramka w programie graficznym: najpierw wybiera
 - `Polozenie wszystkich zdjec w polu` ustawia cala kolejke naraz: srodek, gora, dol, lewa albo prawa strona. Przydaje sie na przyklad wtedy, gdy przyciecie od srodka ucina glowy.
 - Reczne ustawienie dotyczy tylko wybranego zdjecia i ma pierwszenstwo przed ustawieniem dla kolejki. `Przywroc` je usuwa.
 - Gdy w polu jest mniej pikseli zdjecia niz rozmiar wyniku, program o tym informuje, bo zdjecie zostanie powiekszone i straci ostrosc.
-- Przy orientacji `Automatyczna` pole obraca sie razem ze zdjeciem: pionowe zdjecie dostaje pole pionowe, poziome dostaje poziome.
+- Przy orientacji `Automatyczna` pole obraca sie razem ze zdjeciem: pionowe zdjecie dostaje pole pionowe, poziome dostaje poziome. Przy orientacji `Stala (pole sie nie obraca)` kazde zdjecie trafia do pola o dokladnie wpisanych wymiarach, wiec pionowe zdjecie mozna wlozyc w poziome pole.
 - Widok `Wynik` i eksport uzywaja dokladnie tego ustawienia. `Wyczysc` usuwa reczne ustawienia razem z kolejka.
 
 ### Przeciaganie folderow i plikow

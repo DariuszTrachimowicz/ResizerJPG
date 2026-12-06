@@ -337,6 +337,16 @@ try {
             }
         }
         # Whole photo: the 120 x 240 fixture (green top, crimson bottom) in a 160 x 90 field is 45 px wide in the middle.
+        # A field that does not turn: a vertical photo goes into exactly the horizontal size given, in any proportions.
+        Assert-TargetAspectRatio -Ratio Fixed -TargetWidth 300 -TargetHeight 130
+        $fixedOut = Join-Path $fixture 'fixed-field'
+        $fixedResult = Invoke-ResizerQueueExport -Items @(Get-ResizerQueueItems -Paths @($exif)) -DestinationFolder $fixedOut -Ratio Fixed -ResizeMode Crop -TargetWidth 300 -TargetHeight 130
+        $fixedImage = [Drawing.Image]::FromFile(@(Get-ChildItem -LiteralPath $fixedOut -File)[0].FullName)
+        try { Assert ($fixedResult.Done -eq 1 -and $fixedImage.Width -eq 300 -and $fixedImage.Height -eq 130) 'A fixed field must give every photo exactly the size that was set.' } finally { $fixedImage.Dispose() }
+        $fixedPreview = Get-ResizerPreviewData -Path $exif -Options @{ Width=300; Height=130; Ratio='Fixed'; Mode='Crop' }
+        $fixedStream = New-Object IO.MemoryStream(,[byte[]]$fixedPreview.Bytes)
+        $fixedImage = [Drawing.Image]::FromStream($fixedStream)
+        try { Assert ([Math]::Abs($fixedImage.Width / $fixedImage.Height - 300 / 130) -lt 0.02 -and $fixedImage.Width -gt $fixedImage.Height) 'The preview of a fixed field must keep its proportions for a vertical photo.' } finally { $fixedImage.Dispose(); $fixedStream.Dispose() }
         $rotated = @(Get-ResizerQueueItems -Paths @($exif))[0]
         $wholeZoom = Get-ResizerContainZoom -ImageWidth 120 -ImageHeight 240 -FrameWidth 160 -FrameHeight 90
         $options = @{ Width=160; Height=90; Ratio='16:9'; Mode='Crop'; Quality=85; Dpi=72; CropX=0.5; CropY=0.5; CropZoom=$wholeZoom }

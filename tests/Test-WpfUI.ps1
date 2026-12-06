@@ -666,6 +666,54 @@ try {
             Wait-UiIdle $ui 'clear photo queue'
             Assert ($ui.QueueItems.Count -eq 0 -and $ui.Sources.Items.Count -eq 0 -and $ui.Filmstrip.Items.Count -eq 0) 'ClearSources must clear both queue views.'
             Assert ($ui.EmptyPreview.Visibility -eq 'Visible' -and -not $ui.StartButton.IsEnabled) 'Empty queue must restore empty preview and disable export.'
+            # The field can be set and seen before any photo is added.
+            $ui.Profile.SelectedIndex = 0
+            Invoke-ResizerUiEvents
+            Assert ($ui.EmptyField.Visibility -eq 'Visible' -and [Math]::Abs($ui.EmptyField.Width / $ui.EmptyField.Height - 1.5) -lt 1e-9 -and $ui.EmptyFieldSize.Text -match '^Pole 2880 . 1920 px' -and $ui.EmptyFieldSize.Text -match '1920 . 2880') 'The empty preview must show the field of the profile and name both of its orientations.'
+            $ui.WidthBox.Text = '731'; $ui.HeightBox.Text = '419'
+            $ui.HeightBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            $ui.Ratio.SelectedIndex = 3
+            Invoke-ResizerUiEvents
+            Assert ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.WidthBox.Text -eq '731' -and $ui.HeightBox.Text -eq '419' -and $ui.SizePair.Visibility -eq 'Collapsed') 'A field that does not turn must keep the entered size and hide the two automatic sizes.'
+            # Enter applies the typed size.
+            $ui.WidthBox.Text = '500'
+            Assert ($ui.HeightBox.Focus()) 'The height box must take the focus.'
+            $ui.HeightBox.Text = '1000'
+            Invoke-ResizerUiEvents
+            Assert ($ui.EmptyFieldSize.Text -match '^Pole 731 . 419 px$') 'A typed size must wait for Enter or for leaving the box.'
+            $enter = New-Object Windows.Input.KeyEventArgs([Windows.Input.Keyboard]::PrimaryDevice, [Windows.PresentationSource]::FromVisual($ui.HeightBox), 0, [Windows.Input.Key]::Return)
+            $enter.RoutedEvent = [Windows.Input.Keyboard]::KeyDownEvent
+            $ui.HeightBox.RaiseEvent($enter)
+            Invoke-ResizerUiEvents
+            Assert ([Math]::Abs($ui.EmptyField.Width / $ui.EmptyField.Height - 0.5) -lt 1e-9 -and $ui.EmptyFieldSize.Text -eq (T 'Pole 500 \u00D7 1000 px')) 'The empty field must follow the entered size, also a vertical one.'
+            Save-UiRender $window 1440 1024 'Resizer-empty-field.png'
+            # A window resized while a size is being typed keeps the field last applied.
+            $ui.WidthBox.Text = '9'
+            $emptyHeight = $ui.EmptyField.Height
+            $window.Height += 40
+            $window.UpdateLayout()
+            Invoke-ResizerUiEvents
+            Assert ($ui.EmptyField.Height -gt $emptyHeight + 10 -and [Math]::Abs($ui.EmptyField.Width / $ui.EmptyField.Height - 0.5) -lt 1e-9 -and $ui.EmptyFieldSize.Text -eq (T 'Pole 500 \u00D7 1000 px')) 'Resizing the window must not apply a size that is still being typed.'
+            $window.Height -= 40
+            $window.UpdateLayout()
+            $ui.WidthBox.Text = 'x'
+            $ui.WidthBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            Invoke-ResizerUiEvents
+            Assert ($ui.EmptyField.Visibility -eq 'Collapsed' -and $ui.EmptyFieldSize.Text -eq '') 'An invalid size must not draw a field.'
+            $ui.WidthBox.Text = '500'
+            $ui.WidthBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            Invoke-ResizerUiEvents
+            Assert ($ui.EmptyField.Visibility -eq 'Visible' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px$') 'A corrected size must draw the field again.'
+            # A horizontal photo dropped into the vertical field keeps the field as it was set.
+            & $ui.AddSources @($landscape.FullPath)
+            Wait-UiIdle $ui 'photo added to a set field'
+            $ui.Mode.SelectedIndex = 1
+            Wait-UiIdle $ui 'crop in a fixed field'
+            Assert ($ui.EmptyPreview.Visibility -eq 'Collapsed' -and [Math]::Abs($ui.PreviewStage.Width / $ui.PreviewStage.Height - 0.5) -lt 1e-9) 'A photo added afterwards must land in the field that was set, not turn it.'
+            Invoke-UiClick $ui.ClearSources
+            Wait-UiIdle $ui 'clear after the fixed field'
+            $ui.Profile.SelectedIndex = 0
+            Invoke-ResizerUiEvents
             Write-Host 'PASS: photo queue, groups, thumbnails, tri-state inclusion, native preview, navigation, zoom, drop, validation, asynchronous cancellation/restart, original-safe export, overlays and two renders.'
         } catch {
             $script:uiFailure = $_.ToString() + "`n" + $_.ScriptStackTrace

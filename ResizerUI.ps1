@@ -161,7 +161,11 @@ function Show-ResizerWindow {
         # The stage is the photo; while a crop is set it is the result field, kept smaller so the photo around it stays visible.
         $stageWidth=$ui.Preview.Source.PixelWidth; $stageHeight=$ui.Preview.Source.PixelHeight; $room=1.0
         if (Test-CropFrameShown) {
-            try { $target=(Get-PhotoCropRect $ui.Sources.SelectedItem).Target; $stageWidth=$target.Width; $stageHeight=$target.Height; $room=0.85 } catch { }
+            try {
+                $shown=$ui.Sources.SelectedItem; $target=(Get-PhotoCropRect $shown).Target; $stageWidth=$target.Width; $stageHeight=$target.Height; $room=0.85
+                # The heading names the field, so its size can be checked against what was typed.
+                $ui.PhotoDimensions.Text=(T 'Pole {0} \u00D7 {1} px | zdj\u0119cie {2} \u00D7 {3} px') -f $target.Width,$target.Height,$shown.OriginalWidth,$shown.OriginalHeight
+            } catch { }
         }
         $scale=[Math]::Min($width/$stageWidth,$height/$stageHeight)*$room*$ui.Zoom.Value/100.0
         # 1.0, not 1: with an integer PowerShell rounds the size and the field loses the proportions of the result.
@@ -323,6 +327,8 @@ switch ($kind) {
     }
     function Request-Preview {
         if ($state.Updating -or $state.Closed) { return }
+        # Settings were just applied: a size typed before that no longer waits to be applied.
+        $ui.WidthBox.Tag=$false; $ui.HeightBox.Tag=$false
         # The two sizes of the automatic orientation mean nothing for a field that does not turn.
         $ui.SizePair.Visibility=if ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed') { 'Collapsed' } else { 'Visible' }
         # Every settings change comes through here; a frame drag started under the old settings ends.
@@ -502,7 +508,9 @@ switch ($kind) {
         try { $ui.Ratio.SelectedIndex=0; Set-Presets; $ui.Mode.SelectedIndex=0; $ui.FitPad.IsChecked=$true; $ui.Quality.Value=85; $ui.QualityNumber.Text='85'; $ui.DpiBox.Text='72' } finally { $state.Updating=$false }
         Request-Preview
     })
-    $ui.Ratio.Add_SelectionChanged({ if (-not $state.Updating) { Set-Custom; Set-Presets; Request-Preview } })
+    # A field of an exact size is there to place photos in, so it opens the mode that shows it; that mode requests the preview.
+    function Show-FieldMode { if ($ui.Mode.SelectedIndex -ne 1) { $ui.Mode.SelectedIndex=1 } else { Request-Preview } }
+    $ui.Ratio.Add_SelectionChanged({ if (-not $state.Updating) { Set-Custom; Set-Presets; if ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed') { Show-FieldMode } else { Request-Preview } } })
     $ui.Preset.Add_SelectionChanged({
         if ($state.Updating) { return }
         Set-Custom
@@ -511,8 +519,20 @@ switch ($kind) {
     })
     foreach ($box in @($ui.WidthBox,$ui.HeightBox)) {
         # Enter applies the typed size, like leaving the box.
-        $box.Add_KeyDown({ param($sender,$e) if ($e.Key -eq 'Return') { [void]$ui.Preset.Focus() } })
-        $box.Add_LostFocus({ if ($state.Updating) { return }; Set-Custom; $state.Updating=$true; $ui.Preset.SelectedItem='Wlasny'; $state.Updating=$false; Request-Preview })
+        $box.Add_KeyDown({ param($sender,$e) if ($e.Key -eq 'Return') { [void]$ui.PreviewScroll.Focus() } })
+        # Tag marks a size typed by hand; a size set by a profile or a preset clears it.
+        $box.Add_TextChanged({ param($sender,$e) $sender.Tag=-not $state.Updating })
+        $box.Add_LostFocus({
+            param($sender,$e)
+            # Walking through the box without typing changes nothing.
+            if ($state.Updating -or $sender.Tag -ne $true) { return }
+            $sender.Tag=$false
+            Set-Custom
+            # A typed size is the field itself: the orientation stops turning it or asking for 16:9.
+            $state.Updating=$true
+            try { $ui.Ratio.SelectedIndex=3; Set-Presets } finally { $state.Updating=$false }
+            Show-FieldMode
+        })
     }
     $ui.Quality.Add_ValueChanged({ if ($state.Updating) { return }; Set-Custom; $ui.QualityNumber.Text=[string][int]$ui.Quality.Value; Request-Preview })
     $ui.QualityNumber.Add_LostFocus({
@@ -632,6 +652,8 @@ switch ($kind) {
     $ui.CropDrag=@{Start={ param($x,$y) Start-CropDrag $x $y };Move={ param($x,$y) Move-CropDrag $x $y };Stop={ Stop-CropDrag };Wheel={ param($x,$y,$delta) Step-CropZoom $x $y $delta }}
     $ui.CropOverlay.Add_MouseLeftButtonDown({
         param($sender,$eventArgs)
+        # A size still being typed is applied before the photo is touched.
+        if ($ui.WidthBox.IsKeyboardFocusWithin -or $ui.HeightBox.IsKeyboardFocusWithin) { [void]$ui.PreviewScroll.Focus() }
         $start=$eventArgs.GetPosition($ui.CropOverlay)
         if (Start-CropDrag $start.X $start.Y) { if (-not $ui.CropOverlay.CaptureMouse()) { Stop-CropDrag }; $eventArgs.Handled=$true }
     })
@@ -654,6 +676,8 @@ switch ($kind) {
     $ui.CropOverlay.Add_LostMouseCapture({ Stop-CropDrag })
     $ui.CropOverlay.Add_MouseWheel({
         param($sender,$eventArgs)
+        # A size still being typed is applied before the photo is touched.
+        if ($ui.WidthBox.IsKeyboardFocusWithin -or $ui.HeightBox.IsKeyboardFocusWithin) { [void]$ui.PreviewScroll.Focus() }
         if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) { return }
         $position=$eventArgs.GetPosition($ui.CropOverlay)
         # Over the field the wheel belongs to the photo, also at the size limits: it must not scroll the preview instead.

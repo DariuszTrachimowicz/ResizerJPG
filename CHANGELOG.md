@@ -1,5 +1,14 @@
 # Zmiany
 
+## 2.8.0 - 2026-12-06
+
+- Wpisana szerokosc i wysokosc to teraz dokladnie pole. Wczesniej przy orientacji automatycznej program ukladal wpisane liczby dluzszym bokiem pod zdjecie, wiec po zmianie szerokosci zmieniala sie wysokosc pola. Wpisanie rozmiaru przelacza orientacje na `Dokladnie wpisany rozmiar`.
+- Wpisanie rozmiaru albo wybranie orientacji `Dokladnie wpisany rozmiar` od razu wlacza dopasowanie `Ustaw w polu`, wiec dodane zdjecie laduje w widocznym polu.
+- Dopasowanie `Przytnij` nazywa sie teraz `Ustaw w polu`, a orientacje `Automatyczna (pion albo poziom)` i `Dokladnie wpisany rozmiar` (dawniej `Stala`).
+- Nad podgladem widac wymiary pola i zdjecia, np. `Pole 1000 x 1920 px | zdjecie 720 x 480 px`.
+- Enter w okienku rozmiaru zatwierdza liczbe i nie przenosi sie na liste rozmiarow. Klikniecie zdjecia w podgladzie najpierw zatwierdza wpisywany rozmiar. Przejscie przez okienko bez zmiany liczby niczego nie przestawia.
+- Profil `Makalu Sklep` przywraca orientacje automatyczna i dziala jak dotad.
+
 ## 2.7.1 - 2026-12-06
 
 - Pole w podgladzie jest wieksze. Puste pole przed dodaniem zdjec zajmuje cale dostepne miejsce (z podpisem pod spodem), a pole przy ustawianiu zdjecia 85 % miejsca zamiast 70 %.

@@ -132,7 +132,7 @@ function Assert-ExportImage([string]$Path, [int]$Width, [int]$Height, [int]$Dpi 
     Assert (Test-Path -LiteralPath $Path -PathType Leaf) ('Missing safe suffixed export: ' + $Path)
     $image = [Drawing.Image]::FromFile($Path)
     try {
-        Assert ($image.Width -eq $Width -and $image.Height -eq $Height) ('Incorrect Makalu dimensions: ' + $Path)
+        Assert ($image.Width -eq $Width -and $image.Height -eq $Height) ('Incorrect Makalu dimensions ' + $image.Width + ' x ' + $image.Height + ': ' + $Path)
         Assert ([Math]::Abs($image.HorizontalResolution - $Dpi) -lt 1 -and [Math]::Abs($image.VerticalResolution - $Dpi) -lt 1) ('Incorrect export DPI: ' + $Path)
     } finally { $image.Dispose() }
 }
@@ -551,6 +551,11 @@ try {
                 $box.Text = $saved
                 Wait-UiIdle $ui 'restore valid settings'
             }
+            # Typing into a size box switched to the fixed field; the store profile brings the automatic orientation back.
+            $ui.Profile.SelectedIndex = 1
+            $ui.Profile.SelectedIndex = 0
+            Wait-UiIdle $ui 'store profile after typed sizes'
+            Assert ([string]$ui.Ratio.SelectedItem.Tag -eq 'Auto' -and $ui.WidthBox.Text -eq '2880' -and $ui.HeightBox.Text -eq '1920') 'The store profile must restore the automatic orientation and its size.'
             Invoke-UiClick $ui.StartButton
             Assert ($ui.State.Busy) 'Export must start asynchronously and expose Busy before completion.'
             Assert ($ui.Cancel.Visibility -eq 'Visible' -and $ui.Cancel.IsEnabled) 'Busy export must expose an enabled stop command.'
@@ -671,9 +676,19 @@ try {
             Invoke-ResizerUiEvents
             Assert ([Math]::Abs([Math]::Max($ui.EmptyField.Width / ($ui.PreviewSurface.ActualWidth - 40), $ui.EmptyField.Height / ($ui.PreviewSurface.ActualHeight - 130)) - 1) -lt 0.01 -and $ui.EmptyField.Width -le $ui.PreviewSurface.ActualWidth -and $ui.EmptyPreview.ActualHeight -le $ui.PreviewSurface.ActualHeight) 'The empty field must be as large as the preview allows and stay inside it with its caption.'
             Assert ($ui.EmptyField.Visibility -eq 'Visible' -and [Math]::Abs($ui.EmptyField.Width / $ui.EmptyField.Height - 1.5) -lt 1e-9 -and $ui.EmptyFieldSize.Text -match '^Pole 2880 . 1920 px' -and $ui.EmptyFieldSize.Text -match '1920 . 2880') 'The empty preview must show the field of the profile and name both of its orientations.'
+            # Walking through a size box without typing keeps the profile and its automatic orientation.
+            $ui.WidthBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::GotFocusEvent)))
+            $ui.WidthBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            Invoke-ResizerUiEvents
+            Assert ($ui.Profile.SelectedIndex -eq 0 -and [string]$ui.Ratio.SelectedItem.Tag -eq 'Auto') 'Leaving a size box untouched must change nothing.'
+            # A typed size is the field: the width stays the width even when it is the shorter side.
+            $ui.WidthBox.Text = '419'; $ui.HeightBox.Text = '731'
+            $ui.HeightBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            Invoke-ResizerUiEvents
+            Assert ($ui.Mode.SelectedIndex -eq 1 -and [bool]$ui.FitCrop.IsChecked) 'A typed size must open the mode in which photos are placed in the field.'
+            Assert ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.Profile.SelectedIndex -eq 1 -and $ui.EmptyFieldSize.Text -match '^Pole 419 . 731 px$' -and $ui.EmptyField.Width -lt $ui.EmptyField.Height) 'A typed size must give exactly that field, not one turned to its longer side.'
             $ui.WidthBox.Text = '731'; $ui.HeightBox.Text = '419'
             $ui.HeightBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
-            $ui.Ratio.SelectedIndex = 3
             Invoke-ResizerUiEvents
             Assert ([string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.WidthBox.Text -eq '731' -and $ui.HeightBox.Text -eq '419' -and $ui.SizePair.Visibility -eq 'Collapsed') 'A field that does not turn must keep the entered size and hide the two automatic sizes.'
             # Enter applies the typed size.
@@ -708,9 +723,13 @@ try {
             # A horizontal photo dropped into the vertical field keeps the field as it was set.
             & $ui.AddSources @($landscape.FullPath)
             Wait-UiIdle $ui 'photo added to a set field'
-            $ui.Mode.SelectedIndex = 1
-            Wait-UiIdle $ui 'crop in a fixed field'
+            Assert ($ui.Mode.SelectedIndex -eq 1 -and $ui.CropOverlay.Visibility -eq 'Visible' -and $ui.PhotoDimensions.Text -match '^Pole 500 . 1000 px \| zdj.cie ') 'A photo added to a set field must show that field straight away and name its size.'
             Assert ($ui.EmptyPreview.Visibility -eq 'Collapsed' -and [Math]::Abs($ui.PreviewStage.Width / $ui.PreviewStage.Height - 0.5) -lt 1e-9) 'A photo added afterwards must land in the field that was set, not turn it.'
+            # The reported case: with a horizontal photo in the field, changing only the width must leave the height alone.
+            $ui.WidthBox.Text = '400'
+            $ui.WidthBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            Wait-UiIdle $ui 'narrower field with a photo in it'
+            Assert ($ui.HeightBox.Text -eq '1000' -and $ui.PhotoDimensions.Text -match ('^Pole 400 . 1000 px . zdj.cie {0} . {1} px$' -f $landscape.OriginalWidth, $landscape.OriginalHeight) -and [Math]::Abs($ui.PreviewStage.Width / $ui.PreviewStage.Height - 0.4) -lt 1e-9) 'Changing the width of the field under a photo must change the width only.'
             Invoke-UiClick $ui.ClearSources
             Wait-UiIdle $ui 'clear after the fixed field'
             $ui.Profile.SelectedIndex = 0

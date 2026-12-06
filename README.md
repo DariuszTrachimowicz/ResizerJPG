@@ -44,9 +44,10 @@ Po lewej jest kolejka konkretnych zdjec, grupowana wedlug folderow zrodlowych. G
 Dopasowanie `Przytnij` wypelnia caly format wyniku wybranym fragmentem zdjecia. Fragment wskazuje ramka kadru, ktora ma zawsze proporcje wyniku.
 
 - `Kadr dla wszystkich zdjec` ustawia polozenie ramki w calej kolejce: srodek, gora, dol, lewa albo prawa strona. Przydaje sie na przyklad wtedy, gdy przyciecie od srodka ucina glowy.
-- `Ustaw kadr` pokazuje oryginal z ramka. Ramke przesuwasz myszka, a jej wielkosc zmieniasz, ciagnac za naroznik lub bok, suwakiem `Przyblizenie tego zdjecia` albo kolkiem myszy nad ramka. Przeciwlegly naroznik lub bok zostaje wtedy w miejscu.
+- `Ustaw kadr` pokazuje oryginal z ramka. Ramke przesuwasz myszka, a jej wielkosc zmieniasz, ciagnac za naroznik lub bok, suwakiem `Przyblizenie tego zdjecia` albo kolkiem myszy nad ramka. Przeciwlegly naroznik lub bok zostaje wtedy w miejscu, dopoki ramka miesci sie na zdjeciu; ciagnieta dalej rosnie i przesuwa sie po zdjeciu.
 - Reczny kadr dotyczy tylko wybranego zdjecia i ma pierwszenstwo przed ustawieniem dla kolejki. `Przywroc` go usuwa.
-- Przyblizenie ma zakres 100-400 %. Gdy ramka obejmuje mniej pikseli niz rozmiar wyniku, program o tym informuje, bo zdjecie zostanie powiekszone i straci ostrosc.
+- Przyblizenie ma zakres 50-400 %. Ponizej 100 % ramka jest wieksza niz zdjecie: zdjecie wychodzi mniejsze, a tam, gdzie ramka wystaje poza zdjecie, zostaje biale tlo. Podglad pomniejsza sie wtedy tak, zeby bylo widac cala ramke. Ramka ciagnieta w poblize 100 % zatrzymuje sie dokladnie na 100 %.
+- Gdy ramka obejmuje mniej pikseli niz rozmiar wyniku, program o tym informuje, bo zdjecie zostanie powiekszone i straci ostrosc.
 - Widok `Wynik` i eksport uzywaja dokladnie tej ramki. `Wyczysc` usuwa reczne kadry razem z kolejka.
 
 ### Przeciaganie folderow i plikow

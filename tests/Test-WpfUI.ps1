@@ -306,9 +306,9 @@ try {
             # Drag the bottom-right corner back to the photo corner, then halve the frame again and move it.
             $corner = @(([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width), ([Windows.Controls.Canvas]::GetTop($ui.CropFrame) + $ui.CropFrame.Height))
             Assert (& $ui.CropDrag.Start $corner[0] $corner[1]) 'A press on the frame corner must start a drag.'
-            & $ui.CropDrag.Move ($ui.Preview.Width + 500) ($ui.Preview.Height + 500)
+            & $ui.CropDrag.Move $ui.Preview.Width $ui.Preview.Height
             & $ui.CropDrag.Stop
-            Assert ([Math]::Abs($ui.CropFrame.Width - $ui.Preview.Width * 0.75) -lt 1) 'A corner drag must grow the frame until it meets the photo edge.'
+            Assert ([Math]::Abs($ui.CropFrame.Width - $ui.Preview.Width * 0.75) -lt 1) 'A corner drag to the photo corner must grow the frame up to it.'
             Assert (-not (& $ui.CropDrag.Start -50 -50)) 'A press outside the frame must not start a drag.'
             $centre = @(([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width / 2), ([Windows.Controls.Canvas]::GetTop($ui.CropFrame) + $ui.CropFrame.Height / 2))
             Assert (& $ui.CropDrag.Start $centre[0] $centre[1]) 'A press inside the frame must start a move.'
@@ -330,6 +330,24 @@ try {
             Invoke-UiClick $ui.CropReset
             Invoke-ResizerUiEvents
             Assert (-not $ui.State.Crop.ContainsKey($cropPhoto.FullPath) -and $ui.CropZoom.Value -eq 100) 'Reset must remove the manual frame.'
+            # Below 100 % the frame grows past the photo and the view refits to show all of it.
+            $fitWidth = $ui.Preview.Width
+            $ui.CropZoom.Value = 50
+            Invoke-ResizerUiEvents
+            $window.UpdateLayout()
+            Assert ($ui.State.Crop[$cropPhoto.FullPath].CropZoom -eq 0.5 -and $ui.CropZoomCaption.Text -eq '50 %') 'The slider must reach 50 %.'
+            Assert ([Math]::Abs($ui.CropFrame.Width - 2 * $ui.Preview.Width) -lt 1 -and [Math]::Abs($ui.Preview.Width - $fitWidth / 2) -lt 1) 'At 50 % the frame is twice the photo and the view shrinks to show it.'
+            Assert ($ui.CropHint.Text -match 'bia') 'A frame larger than the photo must announce the white background.'
+            Save-UiRender $window 1440 1024 'Resizer-crop-zoom-out.png'
+            # Dragging the corner back to just outside the photo snaps the frame to the full photo.
+            $corner = @(([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width), ([Windows.Controls.Canvas]::GetTop($ui.CropFrame) + $ui.CropFrame.Height))
+            Assert (& $ui.CropDrag.Start $corner[0] $corner[1]) 'The corner of an oversized frame can be grabbed.'
+            & $ui.CropDrag.Move ($corner[0] - $ui.Preview.Width + 3) ($corner[1] - $ui.Preview.Height + 3)
+            & $ui.CropDrag.Stop
+            $window.UpdateLayout()
+            Assert ($ui.State.Crop[$cropPhoto.FullPath].CropZoom -eq 1 -and [Math]::Abs($ui.Preview.Width - $fitWidth) -lt 1) 'A corner released near the photo corner must snap to 100 % and restore the fitted view.'
+            Invoke-UiClick $ui.CropReset
+            Invoke-ResizerUiEvents
             # Moving the default frame and returning to the start leaves no manual frame; the wheel is ignored while busy.
             $ui.Sources.SelectedItem = $landscape
             $ui.Ratio.SelectedIndex = 2

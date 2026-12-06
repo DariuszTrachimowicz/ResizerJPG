@@ -1,5 +1,13 @@
 # Zmiany
 
+## 2.5.0 - 2026-12-06
+
+- Oddalanie w trybie `Przytnij`: przyblizenie ma teraz zakres 50-400 %. Ponizej 100 % ramka jest wieksza niz zdjecie, wiec zdjecie wychodzi mniejsze, a tam, gdzie ramka wystaje poza zdjecie, zostaje biale tlo.
+- Ramke mozna wyciagnac poza zdjecie za naroznik lub bok, suwakiem albo kolkiem myszy. Zdjecie przesuwa sie wewnatrz ramki tak samo jak ramka po zdjeciu. W poblizu 100 % ramka zatrzymuje sie na pelnym zdjeciu.
+- Podglad oryginalu pomniejsza sie, zeby pokazac cala ramke, a biale pole pokazuje tlo wyniku. Program informuje, ze wokol zdjecia bedzie biale tlo.
+- Ramka ciagnieta poza krawedz zdjecia rosnie dalej i przesuwa sie po zdjeciu, zamiast zatrzymywac sie na krawedzi.
+- Testy geometrii, eksportu i okna dla przyblizenia 50 %.
+
 ## 2.4.0 - 2026-12-06
 
 - Kadrowanie w trybie `Przytnij`: na podgladzie oryginalu jest ramka kadru w proporcjach wyniku. Mozna ja przesuwac myszka i zmieniac jej wielkosc, ciagnac za naroznik lub bok, suwakiem albo kolkiem myszy (przyblizenie 100-400 %).

@@ -39,6 +39,7 @@ $columns = $layout.SelectNodes('w:Grid.ColumnDefinitions/w:ColumnDefinition', $n
 Assert ($columns.Count -eq 3 -and $columns[0].Width -eq '360' -and $columns[1].Width -eq '*' -and $columns[2].Width -eq '304') 'Desktop pane contract must be 360 / fluid / 304.'
 Assert ($columns[0].MinWidth -eq '280' -and $columns[1].MinWidth -eq '320' -and $columns[2].MinWidth -eq '280') 'Compact panes must not squeeze queue/inspector below 280 or preview below 320.'
 Assert ((Named 'SelectAll').IsThreeState -eq 'True') 'SelectAll must represent partial inclusion.'
+Assert ((Named 'CropFrame').GetAttribute('Fill') -eq 'Transparent' -and (Named 'CropFrame').GetAttribute('IsHitTestVisible') -ne 'False') 'A frame larger than the photo must take the mouse outside the overlay.'
 Assert ((Named 'PreviewScroll').GetAttribute('HorizontalScrollBarVisibility') -eq 'Auto' -and (Named 'PreviewScroll').GetAttribute('VerticalScrollBarVisibility') -eq 'Auto') 'Zoomed preview must pan in both axes.'
 Assert ((Named 'Preview').Stretch -eq 'Uniform' -and $null -eq (Named 'Preview').SelectSingleNode('w:Image.LayoutTransform|w:Image.RenderTransform', $ns)) 'Preview dimensions are owned by the fit/zoom handler, not a hardcoded image transform.'
 $sources = Named 'Sources'

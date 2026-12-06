@@ -184,6 +184,7 @@ function Get-ResizerCropZone {
 function Get-ResizerCropDrag {
     # Frame after dragging it (zone M) or one of its edges/corners. All values are in displayed pixels.
     # BaseWidth is the frame width at zoom 1. The opposite edge or corner stays in place; the proportions never change.
+    # A frame that would leave the photo slides back over it; one larger than the photo (zoom below 1) keeps the photo inside.
     param(
         [string]$Zone, [double]$Left, [double]$Top, [double]$Width, [double]$Height, [double]$BaseWidth,
         [double]$ImageWidth, [double]$ImageHeight, [double]$StartX, [double]$StartY, [double]$X, [double]$Y,
@@ -205,19 +206,19 @@ function Get-ResizerCropDrag {
             # A corner follows the pointer movement projected onto the frame diagonal.
             $wanted = $Width * (1 + ($growX * $Width + $growY * $Height) / ($Width * $Width + $Height * $Height))
         } elseif ($hasX) { $wanted = $Width + $growX } else { $wanted = ($Height + $growY) * $aspect }
-        $roomX = if ($Zone -match 'R') { $ImageWidth - $Left } elseif ($Zone -match 'L') { $right } else { 2 * [Math]::Min($centreX, $ImageWidth - $centreX) }
-        $roomY = if ($Zone -match 'B') { $ImageHeight - $Top } elseif ($Zone -match 'T') { $bottom } else { 2 * [Math]::Min($centreY, $ImageHeight - $centreY) }
-        $limit = [Math]::Min($BaseWidth, [Math]::Min($roomX, $roomY * $aspect))
-        $newWidth = [Math]::Max($BaseWidth / 4.0, [Math]::Min($limit, $wanted))
+        $newWidth = [Math]::Max($BaseWidth / 4.0, [Math]::Min($BaseWidth * 2.0, $wanted))
+        # Close to the full photo the frame snaps to it, so a white margin never appears by accident.
+        if (($growX -ne 0 -or $growY -ne 0) -and [Math]::Abs($newWidth - $BaseWidth) -lt 0.02 * $BaseWidth) { $newWidth = $BaseWidth }
         $newLeft = if ($Zone -match 'R') { $Left } elseif ($Zone -match 'L') { $right - $newWidth } else { $centreX - $newWidth / 2 }
         $newTop = if ($Zone -match 'B') { $Top } elseif ($Zone -match 'T') { $bottom - $newWidth / $aspect } else { $centreY - $newWidth / $aspect / 2 }
     }
     $travelX = $ImageWidth - $newWidth; $travelY = $ImageHeight - $newWidth / $aspect
     # An axis with less than half a displayed pixel of travel keeps the position the gesture started with (CropX/CropY).
+    # Negative travel means the photo moves inside the frame; the same ratio applies.
     return @{
-        CropX = if ($travelX -gt 0.5) { [Math]::Max(0.0, [Math]::Min(1.0, $newLeft / $travelX)) } else { $CropX }
-        CropY = if ($travelY -gt 0.5) { [Math]::Max(0.0, [Math]::Min(1.0, $newTop / $travelY)) } else { $CropY }
-        CropZoom = [Math]::Max(1.0, [Math]::Min(4.0, $BaseWidth / $newWidth))
+        CropX = if ([Math]::Abs($travelX) -gt 0.5) { [Math]::Max(0.0, [Math]::Min(1.0, $newLeft / $travelX)) } else { $CropX }
+        CropY = if ([Math]::Abs($travelY) -gt 0.5) { [Math]::Max(0.0, [Math]::Min(1.0, $newTop / $travelY)) } else { $CropY }
+        CropZoom = [Math]::Max(0.5, [Math]::Min(4.0, $BaseWidth / $newWidth))
     }
 }
 

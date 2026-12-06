@@ -158,7 +158,16 @@ function Show-ResizerWindow {
         # The parent has the new size before ScrollViewer updates its old viewport.
         $width=[Math]::Max(1,$ui.PreviewSurface.ActualWidth-40)
         $height=[Math]::Max(1,$ui.PreviewSurface.ActualHeight-40)
-        $fit=[Math]::Min($width/$ui.Preview.Source.PixelWidth,$height/$ui.Preview.Source.PixelHeight)
+        # A frame larger than the photo (zoom below 100 %) must fit too; the photo stays centred, so the overhang counts twice.
+        $needX=1.0; $needY=1.0; $photo=$ui.Sources.SelectedItem
+        if (Test-CropFrameShown) {
+            try {
+                $rect=(Get-PhotoCropRect $photo).Rect
+                $needX=1+2*[Math]::Max(0.0,[Math]::Max(-$rect.X,$rect.X+$rect.Width-$photo.OriginalWidth))/$photo.OriginalWidth
+                $needY=1+2*[Math]::Max(0.0,[Math]::Max(-$rect.Y,$rect.Y+$rect.Height-$photo.OriginalHeight))/$photo.OriginalHeight
+            } catch { }
+        }
+        $fit=[Math]::Min($width/($ui.Preview.Source.PixelWidth*$needX),$height/($ui.Preview.Source.PixelHeight*$needY))
         $scale=$fit*$ui.Zoom.Value/100.0
         $ui.Preview.Width=[Math]::Max(1,$ui.Preview.Source.PixelWidth*$scale)
         $ui.Preview.Height=[Math]::Max(1,$ui.Preview.Source.PixelHeight*$scale)
@@ -178,19 +187,24 @@ function Show-ResizerWindow {
         $rect=Get-CropSourceRect -ImageWidth $Photo.OriginalWidth -ImageHeight $Photo.OriginalHeight -TargetWidth $target.Width -TargetHeight $target.Height @crop
         return [pscustomobject]@{Rect=$rect;Target=$target}
     }
+    function Test-CropFrameShown {
+        $photo=$ui.Sources.SelectedItem
+        return $ui.Mode.SelectedIndex -eq 1 -and [bool]$ui.Before.IsChecked -and $null -ne $photo -and $state.ShownOriginalPath -eq $photo.FullPath -and $null -ne $ui.Preview.Source -and $photo.OriginalWidth -gt 0 -and $photo.OriginalHeight -gt 0
+    }
     function Update-CropOverlay {
         $photo=$ui.Sources.SelectedItem
-        $visible=$ui.Mode.SelectedIndex -eq 1 -and [bool]$ui.Before.IsChecked -and $null -ne $photo -and $state.ShownOriginalPath -eq $photo.FullPath -and $null -ne $ui.Preview.Source -and $photo.OriginalWidth -gt 0 -and $photo.OriginalHeight -gt 0
+        $visible=Test-CropFrameShown
         if ($visible) {
             try {
                 $rect=(Get-PhotoCropRect $photo).Rect
                 $width=$ui.Preview.Width; $height=$ui.Preview.Height
                 $scaleX=$width/$photo.OriginalWidth; $scaleY=$height/$photo.OriginalHeight
                 $frame=New-Object Windows.Rect(($rect.X*$scaleX),($rect.Y*$scaleY),($rect.Width*$scaleX),($rect.Height*$scaleY))
-                $shade=New-Object Windows.Media.GeometryGroup
-                $shade.Children.Add((New-Object Windows.Media.RectangleGeometry((New-Object Windows.Rect(0,0,$width,$height)))))
-                $shade.Children.Add((New-Object Windows.Media.RectangleGeometry($frame)))
-                $ui.CropShade.Data=$shade
+                $photoShape=New-Object Windows.Media.RectangleGeometry((New-Object Windows.Rect(0,0,$width,$height)))
+                $frameShape=New-Object Windows.Media.RectangleGeometry($frame)
+                # Shade: photo outside the frame. Paper: frame outside the photo, white in the result.
+                $ui.CropShade.Data=New-Object Windows.Media.CombinedGeometry([Windows.Media.GeometryCombineMode]::Exclude,$photoShape,$frameShape)
+                $ui.CropPaper.Data=New-Object Windows.Media.CombinedGeometry([Windows.Media.GeometryCombineMode]::Exclude,$frameShape,$photoShape)
                 [Windows.Controls.Canvas]::SetLeft($ui.CropFrame,$frame.X); [Windows.Controls.Canvas]::SetTop($ui.CropFrame,$frame.Y)
                 $ui.CropFrame.Width=$frame.Width; $ui.CropFrame.Height=$frame.Height
                 $handles=New-Object Windows.Media.GeometryGroup; $handles.FillRule='Nonzero'
@@ -219,13 +233,15 @@ function Show-ResizerWindow {
             try {
                 $info=Get-PhotoCropRect $photo
                 if ($info.Rect.Width+0.5 -lt $info.Target.Width) { $hint+=T (' Kadr ma {0} x {1} px, mniej ni\u017c wynik: zdj\u0119cie zostanie powi\u0119kszone.' -f [int]$info.Rect.Width,[int]$info.Rect.Height) }
+                if ($info.Rect.Width-0.5 -gt $photo.OriginalWidth -or $info.Rect.Height-0.5 -gt $photo.OriginalHeight) { $hint+=T ' Ramka jest wi\u0119ksza ni\u017c zdj\u0119cie: wok\u00f3\u0142 niego b\u0119dzie bia\u0142e t\u0142o.' }
             } catch { }
         }
         $ui.CropHint.Text=$hint
-        Update-CropOverlay
+        # The view refits when the frame grows past the photo, but never during a gesture: its geometry must stay put.
+        if ($null -eq $state.CropDrag -and $null -ne $ui.Preview.Source) { Update-Zoom } else { Update-CropOverlay }
     }
     function Set-PhotoCrop($Photo,[double]$X,[double]$Y,[double]$Zoom) {
-        $state.Crop[$Photo.FullPath]=@{CropX=[Math]::Max(0.0,[Math]::Min(1.0,$X));CropY=[Math]::Max(0.0,[Math]::Min(1.0,$Y));CropZoom=[Math]::Max(1.0,[Math]::Min(4.0,$Zoom))}
+        $state.Crop[$Photo.FullPath]=@{CropX=[Math]::Max(0.0,[Math]::Min(1.0,$X));CropY=[Math]::Max(0.0,[Math]::Min(1.0,$Y));CropZoom=[Math]::Max(0.5,[Math]::Min(4.0,$Zoom))}
     }
 
     # Workers communicate plain data; only the dispatcher touches WPF.
@@ -564,7 +580,7 @@ switch ($kind) {
         $photo=$ui.Sources.SelectedItem
         if ($null -eq $photo) { return }
         $crop=Get-PhotoCrop $photo
-        $zoom=[Math]::Round([Math]::Max(1.0,[Math]::Min(4.0,$crop.CropZoom+$(if ($eventArgs.Delta -gt 0) { 0.05 } else { -0.05 }))),4)
+        $zoom=[Math]::Round([Math]::Max(0.5,[Math]::Min(4.0,$crop.CropZoom+$(if ($eventArgs.Delta -gt 0) { 0.05 } else { -0.05 }))),4)
         if ($zoom -eq $crop.CropZoom) { return }
         Set-PhotoCrop $photo $crop.CropX $crop.CropY $zoom
         Update-CropUi

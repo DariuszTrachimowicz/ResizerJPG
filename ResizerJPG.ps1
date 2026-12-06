@@ -398,6 +398,7 @@ function Save-Jpeg {
 function Get-CropSourceRect {
     # CropX/CropY: position of the frame within its free travel (0 = left/top, 0.5 = centre, 1 = right/bottom).
     # CropZoom: 1 = the largest frame that fits the photo; 2 = half of that size.
+    # Below 1 the frame is larger than the photo (negative X/Y): the result gets a white margin.
     param(
         [double]$ImageWidth,
         [double]$ImageHeight,
@@ -417,7 +418,7 @@ function Get-CropSourceRect {
         $height = $width / $targetRatio
     }
 
-    $zoom = [Math]::Max(1.0, [Math]::Min(4.0, $CropZoom))
+    $zoom = [Math]::Max(0.5, [Math]::Min(4.0, $CropZoom))
     $width = $width / $zoom
     $height = $height / $zoom
 
@@ -483,6 +484,19 @@ function Resize-Jpeg {
             $sourceY = $crop.Y
             $sourceWidth = $crop.Width
             $sourceHeight = $crop.Height
+            if ($CropZoom -lt 1) {
+                # The frame reaches past the photo: draw the part that exists, the rest stays white.
+                $scaleX = [double]$TargetWidth / $crop.Width
+                $scaleY = [double]$TargetHeight / $crop.Height
+                $sourceX = [Math]::Max(0.0, $crop.X)
+                $sourceY = [Math]::Max(0.0, $crop.Y)
+                $sourceWidth = [Math]::Min([double]$image.Width, $crop.X + $crop.Width) - $sourceX
+                $sourceHeight = [Math]::Min([double]$image.Height, $crop.Y + $crop.Height) - $sourceY
+                $targetX = ($sourceX - $crop.X) * $scaleX
+                $targetY = ($sourceY - $crop.Y) * $scaleY
+                $drawWidth = $sourceWidth * $scaleX
+                $drawHeight = $sourceHeight * $scaleY
+            }
         } else {
             $scale = [Math]::Min(
                 [double]$TargetWidth / [double]$image.Width,

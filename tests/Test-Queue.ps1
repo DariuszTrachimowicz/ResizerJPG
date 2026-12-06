@@ -204,6 +204,10 @@ try {
         Assert ($rect.X -eq 180 -and $rect.Y -eq 0 -and $rect.Width -eq 60 -and $rect.Height -eq 60) 'Zoom 2 must halve the frame and keep it inside the photo.'
         $rect = Get-CropSourceRect -ImageWidth 240 -ImageHeight 120 -TargetWidth 96 -TargetHeight 96 -CropX 7 -CropY -3 -CropZoom 99
         Assert ($rect.X -eq 210 -and $rect.Y -eq 0 -and $rect.Width -eq 30) 'Out-of-range values must be clamped.'
+        $rect = Get-CropSourceRect -ImageWidth 240 -ImageHeight 120 -TargetWidth 96 -TargetHeight 96 -CropZoom 0.5
+        Assert ($rect.X -eq 0 -and $rect.Y -eq -60 -and $rect.Width -eq 240 -and $rect.Height -eq 240) 'Zoom 0.5 must double the frame and centre the photo inside it.'
+        $rect = Get-CropSourceRect -ImageWidth 240 -ImageHeight 120 -TargetWidth 96 -TargetHeight 96 -CropY 0 -CropZoom 0.01
+        Assert ($rect.Y -eq 0 -and $rect.Height -eq 240) 'Zoom must not go below 0.5; position 0 keeps the photo at the top of the frame.'
 
         # Dragging: a 600 x 300 displayed photo with a square 300 x 300 frame at x = 150 (zoom 1).
         $frame = @{ Left=150.0; Top=0.0; Width=300.0; Height=300.0; BaseWidth=300.0; ImageWidth=600.0; ImageHeight=300.0; StartX=300.0; StartY=150.0 }
@@ -231,7 +235,16 @@ try {
         $frame.StartX = 450.0
         $tiny = Get-ResizerCropDrag -Zone BR @frame -X 151 -Y 1
         $huge = Get-ResizerCropDrag -Zone BR @frame -X 5000 -Y 5000
-        Assert ($tiny.CropZoom -eq 4 -and $huge.CropZoom -eq 1) 'Resizing must stay between zoom 1 and 4.'
+        Assert ($tiny.CropZoom -eq 4 -and $huge.CropZoom -eq 0.5 -and $huge.CropY -eq 0) 'Resizing must stay between zoom 0.5 and 4 and keep the anchored corner.'
+        $snap = Get-ResizerCropDrag -Zone BR @frame -X 455 -Y 305
+        Assert ($snap.CropZoom -eq 1) 'A frame within 2 % of the full photo must snap to it.'
+        $near = Get-ResizerCropDrag -Zone B -Left 0 -Top 0 -Width 100 -Height 11 -BaseWidth 101 -ImageWidth 200 -ImageHeight 100 -StartX 50 -StartY 11 -X 50 -Y 11
+        Assert ([Math]::Abs($near.CropZoom - 1.01) -lt 1e-9) 'A press without movement must not snap a frame that is near the full photo.'
+        # A 600 x 600 frame around the 600 x 300 photo: the photo must stay inside the frame.
+        $outer = @{ Zone='M'; Left=0.0; Top=-150.0; Width=600.0; Height=600.0; BaseWidth=300.0; ImageWidth=600.0; ImageHeight=300.0; StartX=300.0; StartY=150.0 }
+        $down = Get-ResizerCropDrag @outer -X 300 -Y 1150
+        $up = Get-ResizerCropDrag @outer -X 300 -Y -850
+        Assert ($down.CropY -eq 0 -and $up.CropY -eq 1 -and $down.CropZoom -eq 0.5 -and $down.CropX -eq 0.5) 'A frame larger than the photo must stop when the photo touches its edge.'
 
         $destination = Join-Path $fixture 'crop-output'
         $item = @(Get-ResizerQueueItems -Paths @($landscape))[0]
@@ -253,6 +266,22 @@ try {
         $centre = Invoke-ResizerQueueExport -Items @($item) -DestinationFolder $destination -ResizeMode Crop -TargetWidth 96 -TargetHeight 96 -OnMessage {}
         Read-TestImage ([IO.File]::ReadAllBytes((Join-Path $destination 'same_R_2.JPG'))) { param($image)
             Assert ($image.GetPixel(4,48).G -gt $image.GetPixel(4,48).R -and $image.GetPixel(91,48).R -gt $image.GetPixel(91,48).G) 'Items without crop fields must keep the centred frame.'
+        }
+        # Zoom 0.5: the whole 240 x 120 photo in the middle of a square result, white above and below.
+        $options = @{ Width=96; Height=96; Ratio='Auto'; Mode='Crop'; Quality=85; Dpi=72; CropX=0.5; CropY=0.5; CropZoom=0.5 }
+        $preview = Get-ResizerPreviewData -Path $landscape -Options $options
+        $small = $item | Select-Object *, @{n='CropX';e={0.5}}, @{n='CropY';e={0.5}}, @{n='CropZoom';e={0.5}}
+        $smallOut = Join-Path $fixture 'crop-zoom-out'
+        [void](Invoke-ResizerQueueExport -Items @($small) -DestinationFolder $smallOut -ResizeMode Crop -TargetWidth 96 -TargetHeight 96 -OnMessage {})
+        foreach ($bytes in @($preview.Bytes, [IO.File]::ReadAllBytes((Join-Path $smallOut 'same_R.JPG')))) {
+            Read-TestImage $bytes { param($image)
+                Assert ($image.Width -eq 96 -and $image.Height -eq 96) 'Zoomed-out result must keep the target size.'
+                foreach ($point in @(@(4,6), @(91,6), @(48,90))) {
+                    $color = $image.GetPixel($point[0], $point[1])
+                    Assert ($color.R -gt 230 -and $color.G -gt 230 -and $color.B -gt 230) 'Zoom 0.5 must leave a white margin above and below the photo.'
+                }
+                Assert ($image.GetPixel(4,48).G -gt $image.GetPixel(4,48).R -and $image.GetPixel(91,48).R -gt $image.GetPixel(91,48).G) 'Zoom 0.5 must show the whole photo, edge to edge.'
+            }
         }
         # Frame 60 px wide at x = 45..105 lies inside the green half only when both the position and the zoom are applied.
         $options = @{ Width=96; Height=96; Ratio='Auto'; Mode='Crop'; Quality=85; Dpi=72; CropX=0.25; CropY=0.5; CropZoom=2.0 }

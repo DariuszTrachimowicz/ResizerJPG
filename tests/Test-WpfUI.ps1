@@ -283,105 +283,124 @@ try {
             Assert ($ui.Zoom.Value -eq 100) 'FitView must reset zoom to fitted 100 percent.'
             $ui.FitCrop.IsChecked = $true
             Wait-UiIdle $ui 'crop segment'
-            Assert ($ui.Mode.SelectedIndex -eq 1) 'Visible crop segment must drive legacy export mode.'
-            Assert ($ui.CropPanel.Visibility -eq 'Visible') 'Crop mode must show the frame controls.'
-            Assert ($ui.CropOverlay.Visibility -ne 'Visible') 'The frame must not cover the rendered result.'
-            Invoke-UiClick $ui.CropEdit
-            Wait-UiIdle $ui 'crop editor on the original'
             $window.UpdateLayout()
             $cropPhoto = $ui.Sources.SelectedItem
-            Assert ($ui.Before.IsChecked -and $ui.CropOverlay.Visibility -eq 'Visible') 'Frame editor must open on the original preview.'
-            Assert ([Math]::Abs($ui.CropFrame.Width - $ui.Preview.Width) -lt 1 -and -not $ui.CropReset.IsEnabled) 'A 2:3 photo must start with the full frame and no manual crop.'
-            Assert (& $ui.CropDrag.Start ($ui.Preview.Width / 2) ($ui.Preview.Height / 2)) 'The full frame can be grabbed.'
-            & $ui.CropDrag.Move ($ui.Preview.Width / 2 + 80) ($ui.Preview.Height / 2 + 40)
+            $photoLeft = { [Windows.Controls.Canvas]::GetLeft($ui.Preview) }; $photoTop = { [Windows.Controls.Canvas]::GetTop($ui.Preview) }
+            Assert ($ui.Mode.SelectedIndex -eq 1) 'Visible crop segment must drive legacy export mode.'
+            Assert ($ui.CropPanel.Visibility -eq 'Visible') 'Crop mode must show the field controls.'
+            Assert ($ui.Before.IsChecked -and $ui.CropOverlay.Visibility -eq 'Visible') 'Choosing crop must open the field with the photo in it.'
+            $ui.After.IsChecked = $true
+            Wait-UiIdle $ui 'result in crop mode'
+            $window.UpdateLayout()
+            Assert ($ui.CropOverlay.Visibility -ne 'Visible' -and [Math]::Abs($ui.Preview.Width - $ui.PreviewStage.Width) -lt 0.01 -and (& $photoLeft) -eq 0 -and (& $photoTop) -eq 0) 'The field must not cover the rendered result, which fills the stage.'
+            Invoke-UiClick $ui.CropEdit
+            Wait-UiIdle $ui 'field editor'
+            $window.UpdateLayout()
+            $fieldWidth = $ui.PreviewStage.Width; $fieldHeight = $ui.PreviewStage.Height
+            $fieldCorner = $ui.PreviewStage.TranslatePoint((New-Object Windows.Point(0, 0)), $ui.PreviewSurface)
+            Assert ($ui.Before.IsChecked -and $ui.CropOverlay.Visibility -eq 'Visible') 'The editor must open on the original preview.'
+            Assert ([Math]::Abs($ui.CropFrame.Width - $fieldWidth) -lt 0.01 -and [Math]::Abs($ui.Preview.Width - $fieldWidth) -lt 1 -and -not $ui.CropReset.IsEnabled) 'A 2:3 photo must start filling its field, with no manual setting.'
+            $fieldShare = [Math]::Max($fieldWidth / ($ui.PreviewSurface.ActualWidth - 40), $fieldHeight / ($ui.PreviewSurface.ActualHeight - 40))
+            Assert ([Math]::Abs($fieldShare - 0.7) -lt 0.005 -and [Math]::Abs($fieldWidth / $fieldHeight - 1.5) -lt 1e-9) 'The field must take 70 % of the room in the result proportions, leaving the photo around it visible.'
+            Assert (& $ui.CropDrag.Start ($fieldWidth / 2) ($fieldHeight / 2)) 'The photo can be grabbed.'
+            & $ui.CropDrag.Move ($fieldWidth / 2 + 80) ($fieldHeight / 2 + 40)
             & $ui.CropDrag.Stop
-            Assert (-not $ui.State.Crop.ContainsKey($cropPhoto.FullPath) -and -not $ui.CropReset.IsEnabled) 'A drag that cannot move the frame must not create a manual frame.'
+            Assert (-not $ui.State.Crop.ContainsKey($cropPhoto.FullPath) -and -not $ui.CropReset.IsEnabled) 'A drag that cannot move the photo must not create a manual setting.'
             $ui.CropZoom.Value = 200
             Invoke-ResizerUiEvents
-            Assert ($ui.State.Crop.ContainsKey($cropPhoto.FullPath) -and $ui.State.Crop[$cropPhoto.FullPath].CropZoom -eq 2) 'Frame zoom must be stored for the selected photo only.'
-            Assert ([Math]::Abs($ui.CropFrame.Width - $ui.Preview.Width / 2) -lt 1 -and $ui.CropReset.IsEnabled -and $ui.CropZoomCaption.Text -eq '200 %') 'Zoom 200 must halve the frame and enable reset.'
-            Assert ($ui.CropHint.Text -match 'powi') 'A frame smaller than the result must warn about upscaling.'
-            Assert ($null -ne $ui.CropHandles.Data -and $ui.CropHandles.Data.Children.Count -eq 8) 'The frame must show eight resize handles.'
+            $window.UpdateLayout()
+            Assert ($ui.State.Crop.ContainsKey($cropPhoto.FullPath) -and $ui.State.Crop[$cropPhoto.FullPath].CropZoom -eq 2) 'The size must be stored for the selected photo only.'
+            Assert ([Math]::Abs($ui.Preview.Width - 2 * $fieldWidth) -lt 1 -and [Math]::Abs((& $photoLeft) + $fieldWidth / 2) -lt 1 -and [Math]::Abs((& $photoTop) + $fieldHeight / 2) -lt 1) 'At 200 % the photo is twice the field and stays centred.'
+            Assert ([Math]::Abs($ui.PreviewStage.Width - $fieldWidth) -lt 0.01 -and [Math]::Abs($ui.PreviewStage.Height - $fieldHeight) -lt 0.01 -and ($ui.PreviewStage.TranslatePoint((New-Object Windows.Point(0, 0)), $ui.PreviewSurface) - $fieldCorner).Length -lt 0.01) 'The field must stay put, in size and in place, while the photo is resized.'
+            Assert ($ui.CropReset.IsEnabled -and $ui.CropZoomCaption.Text -eq '200 %') 'Zoom 200 must enable reset and show in the caption.'
+            Assert ($ui.CropHint.Text -match 'powi') 'A photo part smaller than the result must warn about upscaling.'
+            Assert ($null -ne $ui.CropHandles.Data -and $ui.CropHandles.Data.Children.Count -eq 8) 'The photo must show eight resize handles.'
             Save-UiRender $window 1440 1024 'Resizer-crop.png'
-            # Drag the bottom-right corner back to the photo corner, then halve the frame again and move it.
-            $corner = @(([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width), ([Windows.Controls.Canvas]::GetTop($ui.CropFrame) + $ui.CropFrame.Height))
-            Assert (& $ui.CropDrag.Start $corner[0] $corner[1]) 'A press on the frame corner must start a drag.'
-            & $ui.CropDrag.Move $ui.Preview.Width $ui.Preview.Height
+            # Pull the bottom-right corner of the photo in by a third: the top-left corner stays, zoom goes from 2 to 4/3.
+            $corner = @(((& $photoLeft) + $ui.Preview.Width), ((& $photoTop) + $ui.Preview.Height))
+            Assert (& $ui.CropDrag.Start $corner[0] $corner[1]) 'A press on the photo corner must start a drag.'
+            & $ui.CropDrag.Move ($corner[0] - 2 * $fieldWidth / 3) ($corner[1] - 2 * $fieldHeight / 3)
             & $ui.CropDrag.Stop
-            Assert ([Math]::Abs($ui.CropFrame.Width - $ui.Preview.Width * 0.75) -lt 1) 'A corner drag to the photo corner must grow the frame up to it.'
-            Assert (-not (& $ui.CropDrag.Start -50 -50)) 'A press outside the frame must not start a drag.'
-            $centre = @(([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width / 2), ([Windows.Controls.Canvas]::GetTop($ui.CropFrame) + $ui.CropFrame.Height / 2))
-            Assert (& $ui.CropDrag.Start $centre[0] $centre[1]) 'A press inside the frame must start a move.'
-            & $ui.CropDrag.Move ($centre[0] - 5000) ($centre[1] - 5000)
+            Assert ([Math]::Abs($ui.State.Crop[$cropPhoto.FullPath].CropZoom - 4/3) -lt 1e-6 -and [Math]::Abs((& $photoLeft) + $fieldWidth / 3) -lt 1 -and [Math]::Abs($ui.Preview.Width - 4 * $fieldWidth / 3) -lt 1) 'A corner drag must resize the photo; the photo slides back so that it still covers the field.'
+            Assert (& $ui.CropDrag.Start -200 -200) 'A press outside the photo must move it too.'
             & $ui.CropDrag.Stop
-            Assert ([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) -lt 1 -and [Windows.Controls.Canvas]::GetTop($ui.CropFrame) -lt 1) 'A move must stop at the top-left corner of the photo.'
-            Assert ($ui.State.Crop[$cropPhoto.FullPath].CropX -eq 0 -and $ui.State.Crop[$cropPhoto.FullPath].CropY -eq 0 -and $null -eq $ui.State.CropDrag) 'The dragged frame must be stored for the photo.'
+            Assert ([Math]::Abs($ui.State.Crop[$cropPhoto.FullPath].CropZoom - 4/3) -lt 1e-6) 'A press without movement must change nothing.'
+            Assert (& $ui.CropDrag.Start ($fieldWidth / 2) ($fieldHeight / 2)) 'A press inside the photo must start a move.'
+            & $ui.CropDrag.Move ($fieldWidth / 2 + 5000) ($fieldHeight / 2 + 5000)
+            & $ui.CropDrag.Stop
+            Assert ([Math]::Abs((& $photoLeft)) -lt 1 -and [Math]::Abs((& $photoTop)) -lt 1) 'The photo dragged right and down must stop with its top-left corner in the corner of the field.'
+            Assert ($ui.State.Crop[$cropPhoto.FullPath].CropX -eq 0 -and $ui.State.Crop[$cropPhoto.FullPath].CropY -eq 0 -and $null -eq $ui.State.CropDrag) 'The dragged photo must be stored.'
             Save-UiRender $window 1440 1024 'Resizer-crop-dragged.png'
             $ui.After.IsChecked = $true
-            Wait-UiIdle $ui 'result of the dragged frame'
-            Assert ($ui.Preview.Source.PixelWidth -eq 2880 -and $ui.CropOverlay.Visibility -ne 'Visible') 'The result preview must render the dragged frame without the overlay.'
-            # Result point (60 %, 50 %) is the teal square for the dragged frame and white background for the default one.
+            Wait-UiIdle $ui 'result of the dragged photo'
+            Assert ($ui.Preview.Source.PixelWidth -eq 2880 -and $ui.CropOverlay.Visibility -ne 'Visible') 'The result preview must render the dragged photo without the overlay.'
+            # Result point (60 %, 50 %) is the teal square for the dragged photo and white background for the default one.
             $resultPixel = New-Object byte[] 4
             $ui.Preview.Source.CopyPixels((New-Object Windows.Int32Rect(1728, 960, 1, 1)), $resultPixel, 4, 0)
-            Assert ($resultPixel[2] -lt 128) 'The result preview must be rendered from the dragged frame.'
+            Assert ($resultPixel[2] -lt 128) 'The result preview must be rendered from the dragged photo.'
             Save-UiRender $window 1440 1024 'Resizer-crop-result.png'
             $ui.Before.IsChecked = $true
-            Wait-UiIdle $ui 'back to the frame editor'
+            Wait-UiIdle $ui 'back to the field editor'
             Invoke-UiClick $ui.CropReset
             Invoke-ResizerUiEvents
-            Assert (-not $ui.State.Crop.ContainsKey($cropPhoto.FullPath) -and $ui.CropZoom.Value -eq 100) 'Reset must remove the manual frame.'
-            # Below 100 % the frame grows past the photo and the view refits to show all of it.
-            $fitWidth = $ui.Preview.Width
+            Assert (-not $ui.State.Crop.ContainsKey($cropPhoto.FullPath) -and $ui.CropZoom.Value -eq 100) 'Reset must remove the manual setting.'
+            # Below 100 % the photo is smaller than the field, which stays where it was.
             $ui.CropZoom.Value = 50
             Invoke-ResizerUiEvents
             $window.UpdateLayout()
             Assert ($ui.State.Crop[$cropPhoto.FullPath].CropZoom -eq 0.5 -and $ui.CropZoomCaption.Text -eq '50 %') 'The slider must reach 50 %.'
-            Assert ([Math]::Abs($ui.CropFrame.Width - 2 * $ui.Preview.Width) -lt 1 -and [Math]::Abs($ui.Preview.Width - $fitWidth / 2) -lt 1) 'At 50 % the frame is twice the photo and the view shrinks to show it.'
-            Assert ($ui.CropHint.Text -match 'bia') 'A frame larger than the photo must announce the white background.'
+            Assert ([Math]::Abs($ui.Preview.Width - $fieldWidth / 2) -lt 1 -and [Math]::Abs((& $photoLeft) - $fieldWidth / 4) -lt 1 -and [Math]::Abs($ui.PreviewStage.Width - $fieldWidth) -lt 0.01) 'At 50 % the photo is half the field, centred, and the field has not moved.'
+            Assert ($ui.CropHint.Text -match 'bia') 'A photo smaller than the field must announce the white background.'
             Save-UiRender $window 1440 1024 'Resizer-crop-zoom-out.png'
-            # Dragging the corner back to just outside the photo snaps the frame to the full photo.
-            $corner = @(([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width), ([Windows.Controls.Canvas]::GetTop($ui.CropFrame) + $ui.CropFrame.Height))
-            Assert (& $ui.CropDrag.Start $corner[0] $corner[1]) 'The corner of an oversized frame can be grabbed.'
-            & $ui.CropDrag.Move ($corner[0] - $ui.Preview.Width + 3) ($corner[1] - $ui.Preview.Height + 3)
+            # The shade around the field takes the mouse, so a press away from the small photo still moves it.
+            Assert ($window.InputHitTest($ui.CropOverlay.TranslatePoint((New-Object Windows.Point(-30, -30)), $window)) -eq $ui.CropShade -and $window.InputHitTest($ui.CropOverlay.TranslatePoint((New-Object Windows.Point(5, 5)), $window)) -eq $ui.CropOverlay) 'Seen from the window, points outside the photo must hit the overlay: its shade outside the field, the overlay itself inside.'
+            Assert (& $ui.CropDrag.Start -30 -30) 'A press outside the field must start a move.'
+            & $ui.CropDrag.Move -10 -30
+            & $ui.CropDrag.Stop
+            Assert ([Math]::Abs($ui.State.Crop[$cropPhoto.FullPath].CropX - (0.5 + 20 / ($fieldWidth / 2))) -lt 1e-6 -and $ui.State.Crop[$cropPhoto.FullPath].CropY -eq 0.5) 'A drag started outside the photo must move it by the pointer distance.'
+            # Pulling the corner out to almost the full size snaps the photo to the field.
+            $corner = @(((& $photoLeft) + $ui.Preview.Width), ((& $photoTop) + $ui.Preview.Height))
+            Assert (& $ui.CropDrag.Start $corner[0] $corner[1]) 'The corner of a small photo can be grabbed.'
+            & $ui.CropDrag.Move ($corner[0] + $fieldWidth / 2 - 3) ($corner[1] + $fieldHeight / 2 - 3)
             & $ui.CropDrag.Stop
             $window.UpdateLayout()
-            Assert ($ui.State.Crop[$cropPhoto.FullPath].CropZoom -eq 1 -and [Math]::Abs($ui.Preview.Width - $fitWidth) -lt 1) 'A corner released near the photo corner must snap to 100 % and restore the fitted view.'
+            Assert ($ui.State.Crop[$cropPhoto.FullPath].CropZoom -eq 1 -and [Math]::Abs($ui.Preview.Width - $fieldWidth) -lt 1) 'A corner released near the full size must snap to 100 %.'
             Invoke-UiClick $ui.CropReset
             Invoke-ResizerUiEvents
-            # Moving the default frame and returning to the start leaves no manual frame; the wheel is ignored while busy.
+            # Moving the default photo and returning to the start leaves no manual setting; the wheel is ignored while busy.
             $ui.Sources.SelectedItem = $landscape
             $ui.Ratio.SelectedIndex = 2
-            Wait-UiIdle $ui 'frame with horizontal travel'
+            Wait-UiIdle $ui 'photo with horizontal travel'
             $window.UpdateLayout()
-            $grab = @(([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width / 2), ($ui.Preview.Height / 2))
-            Assert (& $ui.CropDrag.Start $grab[0] $grab[1]) 'The default frame can be grabbed.'
+            $grab = @(($ui.PreviewStage.Width / 2), ($ui.PreviewStage.Height / 2))
+            Assert (& $ui.CropDrag.Start $grab[0] $grab[1]) 'The default photo can be grabbed.'
             & $ui.CropDrag.Move ($grab[0] + 40) $grab[1]
-            Assert ($ui.State.Crop.ContainsKey($landscape.FullPath)) 'A real move must store the frame during the gesture.'
+            Assert ($ui.State.Crop.ContainsKey($landscape.FullPath) -and $ui.State.Crop[$landscape.FullPath].CropX -lt 0.5) 'Dragging the photo to the right must show more of its left side, stored during the gesture.'
             & $ui.CropDrag.Move $grab[0] $grab[1]
             & $ui.CropDrag.Stop
             Assert (-not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'A gesture that returns to its start must leave the queue-wide setting in charge.'
             # The slider used during a drag ends the drag and keeps the slider value.
-            Assert (& $ui.CropDrag.Start $grab[0] $grab[1]) 'The frame can be grabbed again.'
+            Assert (& $ui.CropDrag.Start $grab[0] $grab[1]) 'The photo can be grabbed again.'
             & $ui.CropDrag.Move ($grab[0] + 40) $grab[1]
             $ui.CropZoom.Value = 150
             Invoke-ResizerUiEvents
             & $ui.CropDrag.Move ($grab[0] + 80) $grab[1]
-            Assert ($null -eq $ui.State.CropDrag -and $ui.CropZoom.Value -eq 150 -and $ui.State.Crop[$landscape.FullPath].CropZoom -eq 1.5) 'A slider change during a drag must end the drag and keep the chosen zoom.'
+            Assert ($null -eq $ui.State.CropDrag -and $ui.CropZoom.Value -eq 150 -and $ui.State.Crop[$landscape.FullPath].CropZoom -eq 1.5) 'A slider change during a drag must end the drag and keep the chosen size.'
             Invoke-UiClick $ui.CropReset
             Invoke-ResizerUiEvents
-            # Reset during a drag ends it; the later move must not bring the frame back.
-            Assert (& $ui.CropDrag.Start $grab[0] $grab[1]) 'The frame can be grabbed before a reset.'
+            # Reset during a drag ends it; the later move must not bring the setting back.
+            Assert (& $ui.CropDrag.Start $grab[0] $grab[1]) 'The photo can be grabbed before a reset.'
             & $ui.CropDrag.Move ($grab[0] + 40) $grab[1]
             Invoke-UiClick $ui.CropReset
             Invoke-ResizerUiEvents
             & $ui.CropDrag.Move ($grab[0] + 80) $grab[1]
-            Assert ($null -eq $ui.State.CropDrag -and -not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'Reset during a drag must leave the photo without a manual frame.'
-            # Changing the result proportions during a drag ends it; the later move must not store a frame.
-            Assert (& $ui.CropDrag.Start $grab[0] $grab[1]) 'The frame can be grabbed before the proportions change.'
+            Assert ($null -eq $ui.State.CropDrag -and -not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'Reset during a drag must leave the photo without a manual setting.'
+            # Changing the result proportions during a drag ends it; the later move must not store anything.
+            Assert (& $ui.CropDrag.Start $grab[0] $grab[1]) 'The photo can be grabbed before the proportions change.'
             $ui.Ratio.SelectedIndex = 1
             Invoke-ResizerUiEvents
             & $ui.CropDrag.Move ($grab[0] + 60) $grab[1]
-            Assert ($null -eq $ui.State.CropDrag -and -not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'A settings change must end the drag without storing a frame.'
+            Assert ($null -eq $ui.State.CropDrag -and -not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'A settings change must end the drag without storing anything.'
             $ui.Ratio.SelectedIndex = 2
             Wait-UiIdle $ui 'vertical result restored'
             $window.UpdateLayout()
@@ -390,59 +409,118 @@ try {
             $ui.State.Busy = $true
             $ui.CropOverlay.RaiseEvent($wheel)
             $ui.State.Busy = $false
-            Assert ($ui.CropZoom.Value -eq 100 -and -not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'The wheel must not change the frame while work is running.'
+            Assert ($ui.CropZoom.Value -eq 100 -and -not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'The wheel must not change the photo while work is running.'
+            # The wheel resizes around the pointer: the point of the photo under it stays there.
+            $grab = @(($ui.PreviewStage.Width / 4), ($ui.PreviewStage.Height / 2))
+            $under = ($grab[0] - (& $photoLeft)) / $ui.Preview.Width
+            Assert (& $ui.CropDrag.Wheel $grab[0] $grab[1] 120) 'The wheel over the field must resize the photo.'
+            Assert ([Math]::Abs($ui.CropZoom.Value - 110) -lt 1e-9 -and $ui.CropZoomCaption.Text -eq '110 %' -and $ui.State.Crop[$landscape.FullPath].CropZoom -eq 1.1) 'One wheel step must enlarge the photo by 10 %.'
+            Assert ([Math]::Abs(($grab[0] - (& $photoLeft)) / $ui.Preview.Width - $under) -lt 1e-6) 'The wheel must keep the point under the pointer in place.'
+            [void](& $ui.CropDrag.Wheel $grab[0] $grab[1] -120)
+            Assert ($ui.State.Crop[$landscape.FullPath].CropZoom -eq 1) 'A wheel step back must land exactly on 100 %.'
+            # "Whole photo" shrinks the landscape photo into the vertical field; the wheel then stops exactly at 100 % on the way up.
+            Invoke-UiClick $ui.CropWhole
+            Invoke-ResizerUiEvents
+            $window.UpdateLayout()
+            $wholeZoom = $ui.State.Crop[$landscape.FullPath].CropZoom
+            Assert ($wholeZoom -lt 0.5 -and [Math]::Abs($ui.Preview.Width - $ui.PreviewStage.Width) -lt 1 -and $ui.Preview.Height -lt $ui.PreviewStage.Height -and [Math]::Abs((& $photoLeft)) -lt 1) 'The whole photo must fit the field edge to edge, below the old 50 % limit.'
+            Assert ($ui.CropHint.Text -match 'bia' -and $ui.CropZoomCaption.Text -eq ('{0} %' -f [int][Math]::Round($wholeZoom * 100))) 'The whole photo must announce the white background and show its size.'
+            Save-UiRender $window 1440 1024 'Resizer-crop-whole.png'
+            foreach ($step in 1..30) { if ($ui.State.Crop[$landscape.FullPath].CropZoom -ge 1) { break }; [void](& $ui.CropDrag.Wheel $grab[0] $grab[1] 120) }
+            Assert ($ui.State.Crop[$landscape.FullPath].CropZoom -eq 1) 'The wheel must stop exactly at 100 % when it grows a small photo.'
+            foreach ($step in 1..30) { if ($ui.State.Crop[$landscape.FullPath].CropZoom -le $wholeZoom) { break }; [void](& $ui.CropDrag.Wheel $grab[0] $grab[1] -120) }
+            Assert ($ui.State.Crop[$landscape.FullPath].CropZoom -eq $wholeZoom) 'The wheel must stop exactly at the whole photo when it shrinks a large one.'
+            $ui.CropZoom.Value = 200
+            Invoke-ResizerUiEvents
+            Assert (& $ui.CropDrag.Start 10 10) 'The enlarged photo can be grabbed.'
+            & $ui.CropDrag.Move 40 25
+            & $ui.CropDrag.Stop
+            $placed = $ui.State.Crop[$landscape.FullPath]
+            Assert ($placed.CropX -ne 0.5 -and $placed.CropY -ne 0.5) 'The enlarged photo must move on both axes.'
+            Invoke-UiClick $ui.CropFill
+            Invoke-ResizerUiEvents
+            Assert ($ui.State.Crop[$landscape.FullPath].CropZoom -eq 1 -and $ui.CropZoom.Value -eq 100) '"Fill the field" must return to 100 %.'
+            Assert ($ui.State.Crop[$landscape.FullPath].CropX -eq $placed.CropX -and $ui.State.Crop[$landscape.FullPath].CropY -eq $placed.CropY) '"Fill the field" must keep the stored position.'
+            Invoke-UiClick $ui.CropReset
+            Invoke-ResizerUiEvents
+            Invoke-UiClick $ui.CropFill
+            Invoke-ResizerUiEvents
+            Assert (-not $ui.State.Crop.ContainsKey($landscape.FullPath)) '"Fill the field" on a photo that already fills it must not create a manual setting.'
+            # At the size limit the wheel still belongs to the photo: it must not scroll the preview instead.
+            $ui.CropZoom.Value = 400
+            Invoke-ResizerUiEvents
             $wheel = New-Object Windows.Input.MouseWheelEventArgs([Windows.Input.Mouse]::PrimaryDevice, 0, 120)
             $wheel.RoutedEvent = [Windows.UIElement]::MouseWheelEvent
             $ui.CropOverlay.RaiseEvent($wheel)
-            Invoke-ResizerUiEvents
-            Assert ($ui.CropZoom.Value -eq 105 -and $ui.State.Crop[$landscape.FullPath].CropZoom -eq 1.05) 'The wheel over the frame must change the zoom by 5 %.'
+            Assert ($wheel.Handled -and $ui.State.Crop[$landscape.FullPath].CropZoom -eq 4) 'The wheel at 400 % must be consumed without changing the photo.'
             Invoke-UiClick $ui.CropReset
             Invoke-ResizerUiEvents
             $ui.Ratio.SelectedIndex = 0
             $ui.Sources.SelectedItem = $cropPhoto
             Wait-UiIdle $ui 'back to the first cropped photo'
             $window.UpdateLayout()
-            # A preview resized during a gesture ends it instead of applying stale geometry.
+            # A field resized during a gesture ends it instead of applying stale geometry.
             $ui.CropZoom.Value = 200
             Invoke-ResizerUiEvents
             $storedCrop = $ui.State.Crop[$cropPhoto.FullPath]
-            Assert (& $ui.CropDrag.Start ([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width / 2) ([Windows.Controls.Canvas]::GetTop($ui.CropFrame) + $ui.CropFrame.Height / 2)) 'A move must start before the preview is resized.'
+            Assert (& $ui.CropDrag.Start ($ui.PreviewStage.Width / 2) ($ui.PreviewStage.Height / 2)) 'A move must start before the preview is resized.'
             $ui.Zoom.Value = 150
             Invoke-ResizerUiEvents
             & $ui.CropDrag.Move 0 0
-            Assert ($null -eq $ui.State.CropDrag -and $ui.State.Crop[$cropPhoto.FullPath].CropX -eq $storedCrop.CropX -and $ui.State.Crop[$cropPhoto.FullPath].CropY -eq $storedCrop.CropY) 'A resized preview must end the gesture without moving the frame.'
+            Assert ($null -eq $ui.State.CropDrag -and $ui.State.Crop[$cropPhoto.FullPath].CropX -eq $storedCrop.CropX -and $ui.State.Crop[$cropPhoto.FullPath].CropY -eq $storedCrop.CropY) 'A resized preview must end the gesture without moving the photo.'
             $ui.Zoom.Value = 100
+            Invoke-ResizerUiEvents
+            # A window resized in height only moves the centred field without changing its width: the gesture ends too.
+            $stageWidth = $ui.PreviewStage.Width
+            Assert (& $ui.CropDrag.Start ($ui.PreviewStage.Width / 2) ($ui.PreviewStage.Height / 2)) 'A move must start before the window is resized.'
+            $window.Height += 60
+            $window.UpdateLayout()
+            Invoke-ResizerUiEvents
+            Assert ($ui.PreviewStage.Width -eq $stageWidth -and $null -eq $ui.State.CropDrag) 'The resize itself must end the gesture, before any further mouse movement.'
+            & $ui.CropDrag.Move 0 0
+            Assert ($ui.PreviewStage.Width -eq $stageWidth -and $null -eq $ui.State.CropDrag -and $ui.State.Crop[$cropPhoto.FullPath].CropX -eq $storedCrop.CropX -and $ui.State.Crop[$cropPhoto.FullPath].CropY -eq $storedCrop.CropY) 'A window resized in height only must end the gesture without moving the photo.'
+            $window.Height -= 60
+            $window.UpdateLayout()
+            Invoke-ResizerUiEvents
             Invoke-UiClick $ui.CropReset
             Invoke-ResizerUiEvents
-            # The frame belongs to the photo whose original is displayed: no frame and no stray edits while another photo loads.
+            # The field belongs to the photo whose original is displayed: no field and no stray edits while another photo loads.
             $ui.CropZoom.Value = 200
             Invoke-ResizerUiEvents
-            $centre = @(([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width / 2), ([Windows.Controls.Canvas]::GetTop($ui.CropFrame) + $ui.CropFrame.Height / 2))
-            Assert (& $ui.CropDrag.Start $centre[0] $centre[1]) 'A move must start before the selection changes.'
+            Assert (& $ui.CropDrag.Start ($ui.PreviewStage.Width / 2) ($ui.PreviewStage.Height / 2)) 'A move must start before the selection changes.'
             $otherPhoto = @($ui.QueueItems | Where-Object { $_.FullPath -ne $cropPhoto.FullPath })[0]
             $ui.Sources.SelectedItem = $otherPhoto
-            Assert ($null -eq $ui.State.CropDrag -and $ui.CropOverlay.Visibility -ne 'Visible') 'Changing the photo must end the gesture and hide the frame until its original is shown.'
+            Assert ($null -eq $ui.State.CropDrag -and $ui.CropOverlay.Visibility -ne 'Visible') 'Changing the photo must end the gesture and hide the field until its original is shown.'
             & $ui.CropDrag.Move 0 0
-            Assert (-not $ui.State.Crop.ContainsKey($otherPhoto.FullPath)) 'A gesture started on one photo must never edit another.'
+            Assert (-not (& $ui.CropDrag.Start 10 10) -and -not (& $ui.CropDrag.Wheel 10 10 120) -and -not $ui.State.Crop.ContainsKey($otherPhoto.FullPath)) 'A gesture must never edit a photo whose original is not shown yet.'
             Wait-UiIdle $ui 'original of the other photo'
-            Assert ($ui.CropOverlay.Visibility -eq 'Visible' -and $ui.State.ShownOriginalPath -eq $otherPhoto.FullPath) 'The frame must return with the matching original.'
+            Assert ($ui.CropOverlay.Visibility -eq 'Visible' -and $ui.State.ShownOriginalPath -eq $otherPhoto.FullPath) 'The field must return with the matching original.'
             $ui.Sources.SelectedItem = $cropPhoto
             Wait-UiIdle $ui 'back to the cropped photo'
             Invoke-UiClick $ui.CropReset
             Invoke-ResizerUiEvents
-            # A 9:16 result from this photo leaves horizontal travel, so the queue-wide anchor becomes visible.
+            # A 9:16 result from this photo leaves horizontal travel, so the queue-wide position becomes visible.
             $ui.Sources.SelectedItem = $landscape
             $ui.Ratio.SelectedIndex = 2
             Wait-UiIdle $ui 'vertical result from a landscape photo'
             $window.UpdateLayout()
             $ui.CropAnchor.SelectedIndex = 3
             Wait-UiIdle $ui 'left anchor'
-            Assert ([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) -lt 1 -and $ui.CropFrame.Width -lt $ui.Preview.Width / 2) 'Left anchor must move the frame to the left edge.'
+            Assert ([Math]::Abs((& $photoLeft)) -lt 1 -and $ui.Preview.Width -gt 2 * $ui.PreviewStage.Width) 'Left anchor must put the left edge of the photo on the left edge of the field.'
             $ui.CropAnchor.SelectedIndex = 4
             Wait-UiIdle $ui 'right anchor'
-            Assert ([Math]::Abs([Windows.Controls.Canvas]::GetLeft($ui.CropFrame) + $ui.CropFrame.Width - $ui.Preview.Width) -lt 1) 'Right anchor must move the frame to the right edge.'
-            Assert (-not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'The queue-wide anchor must not create a manual frame.'
+            Assert ([Math]::Abs((& $photoLeft) + $ui.Preview.Width - $ui.PreviewStage.Width) -lt 1) 'Right anchor must put the right edge of the photo on the right edge of the field.'
+            Assert (-not $ui.State.Crop.ContainsKey($landscape.FullPath)) 'The queue-wide position must not create a manual setting.'
+            # A photo that could not be read has no size: its controls are off and a click must not store NaN.
+            $realWidth = $landscape.OriginalWidth; $realHeight = $landscape.OriginalHeight; $landscape.OriginalWidth = 0; $landscape.OriginalHeight = 0
             $ui.CropAnchor.SelectedIndex = 0
+            Wait-UiIdle $ui 'photo without a size'
+            Assert (-not $ui.CropWhole.IsEnabled -and -not $ui.CropFill.IsEnabled -and -not $ui.CropZoom.IsEnabled -and $ui.CropOverlay.Visibility -ne 'Visible') 'A photo without a size must not offer the field controls.'
+            Invoke-UiClick $ui.CropWhole
+            Invoke-UiClick $ui.CropFill
+            Invoke-ResizerUiEvents
+            Assert (-not $ui.State.Crop.ContainsKey($landscape.FullPath) -and -not (& $ui.CropDrag.Start 10 10)) 'A photo without a size must never get a stored setting.'
+            $landscape.OriginalWidth = $realWidth; $landscape.OriginalHeight = $realHeight
             $ui.Ratio.SelectedIndex = 0
             $ui.After.IsChecked = $true
             Wait-UiIdle $ui 'crop defaults restored'

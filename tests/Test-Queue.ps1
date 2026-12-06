@@ -207,44 +207,97 @@ try {
         $rect = Get-CropSourceRect -ImageWidth 240 -ImageHeight 120 -TargetWidth 96 -TargetHeight 96 -CropZoom 0.5
         Assert ($rect.X -eq 0 -and $rect.Y -eq -60 -and $rect.Width -eq 240 -and $rect.Height -eq 240) 'Zoom 0.5 must double the frame and centre the photo inside it.'
         $rect = Get-CropSourceRect -ImageWidth 240 -ImageHeight 120 -TargetWidth 96 -TargetHeight 96 -CropY 0 -CropZoom 0.01
-        Assert ($rect.Y -eq 0 -and $rect.Height -eq 240) 'Zoom must not go below 0.5; position 0 keeps the photo at the top of the frame.'
+        Assert ($rect.Y -eq 0 -and $rect.Height -eq 1200) 'Zoom must not go below 0.1; position 0 keeps the photo at the top of the field.'
+        # The reported case: a 1920 x 2880 photo in a 2880 x 1920 field fits whole at zoom 4/9, below the old limit of 0.5.
+        $contain = Get-ResizerContainZoom -ImageWidth 1920 -ImageHeight 2880 -FrameWidth 2880 -FrameHeight 1920
+        Assert ([Math]::Abs($contain - 4/9) -lt 1e-12) 'A portrait 2:3 photo must fit a landscape 3:2 field at zoom 4/9.'
+        $rect = Get-CropSourceRect -ImageWidth 1920 -ImageHeight 2880 -TargetWidth 2880 -TargetHeight 1920 -CropZoom $contain
+        Assert ([Math]::Abs($rect.X + 1200) -lt 1e-6 -and [Math]::Abs($rect.Y) -lt 1e-6 -and [Math]::Abs($rect.Width - 4320) -lt 1e-6 -and [Math]::Abs($rect.Height - 2880) -lt 1e-6) 'At the contain zoom the field must take in the whole photo.'
 
-        # Dragging: a 600 x 300 displayed photo with a square 300 x 300 frame at x = 150 (zoom 1).
-        $frame = @{ Left=150.0; Top=0.0; Width=300.0; Height=300.0; BaseWidth=300.0; ImageWidth=600.0; ImageHeight=300.0; StartX=300.0; StartY=150.0 }
-        Assert ((Get-ResizerCropZone -X 300 -Y 150 -Left 150 -Top 0 -Width 300 -Height 300) -eq 'M') 'Inside of the frame must move it.'
+        Assert ((Get-ResizerCropZone -X 300 -Y 150 -Left 150 -Top 0 -Width 300 -Height 300) -eq 'M') 'Inside of the photo must move it.'
         Assert ((Get-ResizerCropZone -X 452 -Y 296 -Left 150 -Top 0 -Width 300 -Height 300) -eq 'BR' -and (Get-ResizerCropZone -X 148 -Y 150 -Left 150 -Top 0 -Width 300 -Height 300) -eq 'L') 'Corners and edges must be recognised.'
-        Assert ((Get-ResizerCropZone -X 30 -Y 150 -Left 150 -Top 0 -Width 300 -Height 300) -eq '') 'Outside of the frame must not start a drag.'
-        $moved = Get-ResizerCropDrag -Zone M @frame -X 1000 -Y 150
-        Assert ($moved.CropX -eq 1 -and $moved.CropY -eq 0.5 -and $moved.CropZoom -eq 1) 'Moving must stop at the photo edge and keep the size.'
-        $frame.StartX = 450.0; $frame.StartY = 300.0
-        $corner = Get-ResizerCropDrag -Zone BR @frame -X 300 -Y 150
-        Assert ($corner.CropZoom -eq 2 -and [Math]::Abs($corner.CropX - 150/450) -lt 1e-9 -and $corner.CropY -eq 0) 'Bottom-right corner must resize around the top-left corner.'
-        $narrow = Get-ResizerCropDrag -Zone M -Left 0 -Top 0 -Width 399.6 -Height 266.4 -BaseWidth 399.6 -ImageWidth 400 -ImageHeight 266.4 -StartX 200 -StartY 100 -X 200 -Y 100 -CropX 0 -CropY 0.5
-        $flat = Get-ResizerCropDrag -Zone M -Left 0 -Top 0.4 -Width 400 -Height 266 -BaseWidth 400 -ImageWidth 400 -ImageHeight 266.4 -StartX 200 -StartY 100 -X 260 -Y 180 -CropX 0.5 -CropY 1
-        Assert ($narrow.CropX -eq 0 -and $narrow.CropY -eq 0.5 -and $flat.CropX -eq 0.5 -and $flat.CropY -eq 1) 'Travel below half a displayed pixel must keep the starting position on that axis.'
-        $oneAxis = Get-ResizerCropDrag -Zone BR @frame -X 390 -Y 300
-        Assert ([Math]::Abs($oneAxis.CropZoom - 300/270) -lt 1e-9) 'A corner dragged along one axis must still resize the frame.'
-        $still = Get-ResizerCropDrag -Zone BR @frame -X 450 -Y 300
-        Assert ($still.CropZoom -eq 1 -and $still.CropX -eq 0.5) 'A press without movement must keep the frame.'
-        $offset = Get-ResizerCropDrag -Zone R -Left 150 -Top 0 -Width 300 -Height 300 -BaseWidth 300 -ImageWidth 600 -ImageHeight 300 -StartX 442 -StartY 150 -X 392 -Y 150
-        Assert ([Math]::Abs($offset.CropZoom - 300/250) -lt 1e-9) 'A press 8 px inside the edge must resize by the pointer movement only.'
-        Assert ((Get-ResizerCropZone -X 20 -Y 8 -Left 0 -Top 0 -Width 40 -Height 16) -eq 'M' -and (Get-ResizerCropZone -X 39 -Y 15 -Left 0 -Top 0 -Width 40 -Height 16) -eq 'BR') 'A small 40 x 16 frame must still be movable and resizable.'
-        $frame.StartX = 150.0
-        $edge = Get-ResizerCropDrag -Zone L @frame -X 300 -Y 150
-        Assert ($edge.CropZoom -eq 2 -and [Math]::Abs($edge.CropX - 300/450) -lt 1e-9 -and $edge.CropY -eq 0.5) 'Left edge must resize around the right edge and stay vertically centred.'
-        $frame.StartX = 450.0
-        $tiny = Get-ResizerCropDrag -Zone BR @frame -X 151 -Y 1
-        $huge = Get-ResizerCropDrag -Zone BR @frame -X 5000 -Y 5000
-        Assert ($tiny.CropZoom -eq 4 -and $huge.CropZoom -eq 0.5 -and $huge.CropY -eq 0) 'Resizing must stay between zoom 0.5 and 4 and keep the anchored corner.'
-        $snap = Get-ResizerCropDrag -Zone BR @frame -X 455 -Y 305
-        Assert ($snap.CropZoom -eq 1) 'A frame within 2 % of the full photo must snap to it.'
-        $near = Get-ResizerCropDrag -Zone B -Left 0 -Top 0 -Width 100 -Height 11 -BaseWidth 101 -ImageWidth 200 -ImageHeight 100 -StartX 50 -StartY 11 -X 50 -Y 11
-        Assert ([Math]::Abs($near.CropZoom - 1.01) -lt 1e-9) 'A press without movement must not snap a frame that is near the full photo.'
-        # A 600 x 600 frame around the 600 x 300 photo: the photo must stay inside the frame.
-        $outer = @{ Zone='M'; Left=0.0; Top=-150.0; Width=600.0; Height=600.0; BaseWidth=300.0; ImageWidth=600.0; ImageHeight=300.0; StartX=300.0; StartY=150.0 }
-        $down = Get-ResizerCropDrag @outer -X 300 -Y 1150
-        $up = Get-ResizerCropDrag @outer -X 300 -Y -850
-        Assert ($down.CropY -eq 0 -and $up.CropY -eq 1 -and $down.CropZoom -eq 0.5 -and $down.CropX -eq 0.5) 'A frame larger than the photo must stop when the photo touches its edge.'
+        Assert ((Get-ResizerCropZone -X 30 -Y 150 -Left 150 -Top 0 -Width 300 -Height 300) -eq '') 'A point away from the photo is no edge or corner.'
+        Assert ((Get-ResizerCropZone -X 20 -Y 8 -Left 0 -Top 0 -Width 40 -Height 16) -eq 'M' -and (Get-ResizerCropZone -X 39 -Y 15 -Left 0 -Top 0 -Width 40 -Height 16) -eq 'BR') 'A small 40 x 16 photo must still be movable and resizable.'
+
+        # The field is 600 x 400 on screen; the 1920 x 2880 photo fills it at 600 x 900, 250 px above and below (zoom 1).
+        $fill = @{ FrameWidth=600.0; FrameHeight=400.0; ImageWidth=1920.0; ImageHeight=2880.0; Left=0.0; Top=-250.0; Width=600.0 }
+        $moved = Get-ResizerPhotoDrag @fill -StartX 300 -StartY 200 -X 380 -Y 300
+        Assert ($moved.CropX -eq 0.5 -and [Math]::Abs($moved.CropY - 0.3) -lt 1e-9 -and $moved.CropZoom -eq 1) 'Dragging the photo down must show a higher part of it; the axis without travel keeps its position.'
+        $down = Get-ResizerPhotoDrag @fill -StartX 300 -StartY 200 -X 300 -Y 5200
+        $up = Get-ResizerPhotoDrag @fill -StartX 300 -StartY 200 -X 300 -Y -4800
+        Assert ($down.CropY -eq 0 -and $up.CropY -eq 1 -and $down.CropZoom -eq 1) 'A photo larger than the field must stop when its edge reaches the field edge.'
+        $still = Get-ResizerPhotoDrag @fill -StartX 300 -StartY 200 -X 300 -Y 200
+        Assert ($still.CropX -eq 0.5 -and $still.CropY -eq 0.5 -and $still.CropZoom -eq 1) 'A press without movement must keep the photo.'
+        # The same photo whole in the field: 266.67 x 400 in the middle; now it moves sideways inside the field.
+        $whole = @{ FrameWidth=600.0; FrameHeight=400.0; ImageWidth=1920.0; ImageHeight=2880.0; Left=(600-800/3)/2; Top=0.0; Width=800/3 }
+        $right = Get-ResizerPhotoDrag @whole -StartX 300 -StartY 200 -X 5300 -Y 200
+        $left = Get-ResizerPhotoDrag @whole -StartX 300 -StartY 200 -X -4700 -Y 900
+        Assert ($right.CropX -eq 1 -and $left.CropX -eq 0 -and $left.CropY -eq 0.5 -and [Math]::Abs($right.CropZoom - 4/9) -lt 1e-12) 'A photo smaller than the field must stay inside it and keep its size.'
+        $part = Get-ResizerPhotoDrag @whole -StartX 300 -StartY 200 -X 350 -Y 200
+        Assert ([Math]::Abs($part.CropX - (500/3 + 50) / (1000/3)) -lt 1e-9) 'A small photo must follow the pointer by the same distance.'
+        # Resizing around a point: that point of the photo stays under the same point of the field.
+        $centre = Get-ResizerPhotoDrag @fill -Scale 2 -AnchorX 300 -AnchorY 200
+        Assert ($centre.CropZoom -eq 2 -and $centre.CropX -eq 0.5 -and $centre.CropY -eq 0.5) 'Doubling around the field centre must keep the centre.'
+        $origin = Get-ResizerPhotoDrag @fill -Scale 2 -AnchorX 0 -AnchorY 0
+        Assert ($origin.CropZoom -eq 2 -and $origin.CropX -eq 0 -and [Math]::Abs($origin.CropY - 500/1400) -lt 1e-9) 'Doubling around the top-left corner of the field must keep the point shown there.'
+        $limits = @((Get-ResizerPhotoDrag @fill -Scale 99 -AnchorX 300 -AnchorY 200).CropZoom, (Get-ResizerPhotoDrag @fill -Scale 0.001 -AnchorX 300 -AnchorY 200).CropZoom)
+        Assert ($limits[0] -eq 4 -and $limits[1] -eq 0.1) 'Zoom must stay between 0.1 and 4.'
+        $exact = Get-ResizerPhotoDrag @fill -Scale 0.99 -AnchorX 300 -AnchorY 200
+        Assert ([Math]::Abs($exact.CropZoom - 0.99) -lt 1e-12) 'The slider and the wheel must get the exact size they ask for.'
+        # Corners and edges of the photo resize it around the opposite corner or edge.
+        $fill.Zone = 'BR'; $fill.StartX = 600.0; $fill.StartY = 650.0
+        $corner = Get-ResizerPhotoDrag @fill -X 1200 -Y 1550
+        Assert ([Math]::Abs($corner.CropZoom - 2) -lt 1e-9 -and $corner.CropX -eq 0 -and [Math]::Abs($corner.CropY - 250/1400) -lt 1e-9) 'The bottom-right corner must resize the photo around its top-left corner.'
+        $press = Get-ResizerPhotoDrag @fill -X 600 -Y 650
+        Assert ($press.CropZoom -eq 1 -and $press.CropY -eq 0.5) 'A press on a corner without movement must keep the photo.'
+        $snap = Get-ResizerPhotoDrag @fill -X 606 -Y 659
+        Assert ($snap.CropZoom -eq 1) 'A photo within 2 % of filling the field must snap to it.'
+        $shrunk = Get-ResizerPhotoDrag @fill -X 270 -Y 155
+        Assert ([Math]::Abs($shrunk.CropZoom - 4/9) -lt 1e-12 -and $shrunk.CropX -eq 0) 'A photo dragged close to the whole-photo size must snap to it.'
+        # A 99 x 100 photo in a square field: "whole photo" is 99 %, next to 100 %. Each stop must be reachable.
+        $close = @{ FrameWidth=500.0; FrameHeight=500.0; ImageWidth=99.0; ImageHeight=100.0; Left=0.0; Top=0.0; Width=1000.0; Zone='R'; StartX=1000.0; StartY=0.0 }
+        Assert ((Get-ResizerContainZoom -ImageWidth 99 -ImageHeight 100 -FrameWidth 500 -FrameHeight 500) -eq 0.99) 'The whole-photo zoom of a 99 x 100 photo in a square field must be exactly 0.99.'
+        Assert ((Get-ResizerPhotoDrag @close -X 500 -Y 0).CropZoom -eq 1 -and (Get-ResizerPhotoDrag @close -X 495 -Y 0).CropZoom -eq 0.99) 'A drag that lands exactly on one of two close stops must stay on it.'
+        Assert ((Get-ResizerPhotoDrag @close -X 499 -Y 0).CropZoom -eq 1 -and (Get-ResizerPhotoDrag @close -X 496 -Y 0).CropZoom -eq 0.99) 'Between two close stops the nearer one must win.'
+        Assert ((Get-ResizerWheelZoom -Zoom 1.1 -Delta -120 -ContainZoom 0.99) -eq 1 -and (Get-ResizerWheelZoom -Zoom 1 -Delta -120 -ContainZoom 0.99) -eq 0.99) 'The wheel going down must stop at 100 % first and at the whole photo next.'
+        Assert ((Get-ResizerWheelZoom -Zoom 0.99 -Delta 120 -ContainZoom 0.99) -eq 1 -and (Get-ResizerWheelZoom -Zoom 1 -Delta 120 -ContainZoom 0.99) -eq 1.1) 'The wheel going up must stop at 100 % and then leave it.'
+        Assert ((Get-ResizerWheelZoom -Zoom 0.9 -Delta 120 -ContainZoom 0.5) -eq 0.9 * 1.1 -and (Get-ResizerWheelZoom -Zoom (0.9 * 1.1) -Delta 120 -ContainZoom 0.5) -eq 1) 'The wheel must not snap before it passes a stop: 90 % goes to 99 %, then to 100 %.'
+        # Up n steps and down n steps must end exactly on 100 %; the plain products drift (1.1^3 / 1.1^3 is not 1 in doubles).
+        foreach ($count in 1..6) {
+            $wheelZoom = 1.0
+            foreach ($delta in (@(120) * $count + @(-120) * $count)) { $wheelZoom = Get-ResizerWheelZoom -Zoom $wheelZoom -Delta $delta -ContainZoom 0.5 }
+            Assert ($wheelZoom -eq 1) "$count wheel steps up and down must land exactly on 100 %."
+        }
+        # A side pulled to "whole photo" in a field with a fractional size, then one wheel step up: it must leave for 100 %.
+        $pulled = Get-ResizerPhotoDrag -FrameWidth 317.1 -FrameHeight 317.1 -ImageWidth 99 -ImageHeight 100 -Left 0 -Top 0 -Width 634.2 -Zone R -StartX 634.2 -StartY 0 -X 314 -Y 0
+        Assert ([Math]::Abs($pulled.CropZoom - 0.99) -lt 1e-12 -and (Get-ResizerWheelZoom -Zoom $pulled.CropZoom -Delta 120 -ContainZoom 0.99) -eq 1) 'After a drag snapped to the whole photo one wheel step up must reach 100 %.'
+        Assert ((Get-ResizerWheelZoom -Zoom 0.9899999999999999 -Delta 120 -ContainZoom 0.99) -eq 1) 'A zoom a rounding error away from a stop is on that stop.'
+        $given = Get-ResizerPhotoDrag -FrameWidth 317.1 -FrameHeight 317.1 -ImageWidth 99 -ImageHeight 100 -Left 0 -Top 0 -Width 634.2 -Zone R -StartX 634.2 -StartY 0 -X 314 -Y 0 -ContainZoom 0.99
+        Assert ($given.CropZoom -eq 0.99) 'A drag must snap to exactly the whole-photo zoom it is given.'
+        # A stop of exactly 10 % survives a field measured in fractional screen units.
+        $edgeFill = 317.09999999999997 * 10
+        $atLimit = Get-ResizerPhotoDrag -FrameWidth 317.09999999999997 -FrameHeight 317.09999999999997 -ImageWidth 3000 -ImageHeight 300 -Left 0 -Top 0 -Width $edgeFill -Zone R -StartX $edgeFill -StartY 0 -X ($edgeFill * 0.1005) -Y 0
+        Assert ($atLimit.CropZoom -eq 0.1) 'A photo that fits whole at exactly 10 % must snap to it in a field with a fractional size.'
+        # "Whole photo" at 10.1 % sits next to the 10 % minimum: a short pull snaps to it, a long one reaches the minimum.
+        $thin = @{ FrameWidth=500.0; FrameHeight=500.0; ImageWidth=1000.0; ImageHeight=101.0; Left=0.0; Top=0.0; Width=1000.0; Zone='R'; StartX=1000.0; StartY=0.0 }
+        $thinFill = 500.0 * 1000 / 101
+        Assert ((Get-ResizerPhotoDrag @thin -X ($thinFill * 0.1005) -Y 0).CropZoom -eq 0.101 -and (Get-ResizerPhotoDrag @thin -X ($thinFill * 0.05) -Y 0).CropZoom -eq 0.1) 'A stop near the minimum must not block the minimum itself.'
+        Assert ((Get-ResizerWheelZoom -Zoom 0.105 -Delta -120 -ContainZoom 0.05) -eq 0.1 -and (Get-ResizerWheelZoom -Zoom 4 -Delta 120 -ContainZoom 0.4) -eq 4) 'The wheel must stay between 0.1 and 4 and ignore a stop below the minimum.'
+        Assert ((Get-ResizerContainZoom -ImageWidth 3000 -ImageHeight 300 -FrameWidth 900 -FrameHeight 900) -eq 0.1) 'A photo that fits whole at exactly 10 % must not fall below the minimum by rounding.'
+        # A 20:1 panorama fits a square field at 5 %, below the minimum: that stop does not exist.
+        $pano = Get-ResizerPhotoDrag -FrameWidth 500 -FrameHeight 500 -ImageWidth 2000 -ImageHeight 100 -Left 0 -Top 200 -Width 2000 -Zone BR -StartX 2000 -StartY 300 -X 0 -Y 200
+        Assert ($pano.CropZoom -eq 0.1) 'A corner drag must never go below the minimum zoom.'
+        $fill.Zone = 'R'; $fill.StartX = 592.0; $fill.StartY = 200.0
+        $edge = Get-ResizerPhotoDrag @fill -X 892 -Y 200
+        Assert ([Math]::Abs($edge.CropZoom - 1.5) -lt 1e-9 -and $edge.CropX -eq 0 -and $edge.CropY -eq 0.5) 'The right edge must resize by the pointer movement around the left edge and stay vertically centred.'
+        $fill.Zone = 'L'; $fill.StartX = 0.0
+        $leftEdge = Get-ResizerPhotoDrag @fill -X -300 -Y 200
+        Assert ([Math]::Abs($leftEdge.CropZoom - 1.5) -lt 1e-9 -and $leftEdge.CropX -eq 1 -and $leftEdge.CropY -eq 0.5) 'The left edge must resize around the right edge.'
+        $fill.Zone = 'TL'; $fill.StartY = -250.0
+        $topLeft = Get-ResizerPhotoDrag @fill -X -600 -Y -1150
+        Assert ([Math]::Abs($topLeft.CropZoom - 2) -lt 1e-9 -and $topLeft.CropX -eq 1 -and [Math]::Abs($topLeft.CropY - 1150/1400) -lt 1e-9) 'The top-left corner must resize around the bottom-right corner.'
+        $near = Get-ResizerPhotoDrag -FrameWidth 600 -FrameHeight 400 -ImageWidth 1920 -ImageHeight 2880 -Left 0 -Top -250 -Width 606 -Zone BR -StartX 606 -StartY 659 -X 606 -Y 659
+        Assert ([Math]::Abs($near.CropZoom - 1.01) -lt 1e-9) 'A press without movement must not snap a photo that is near filling the field.'
 
         $destination = Join-Path $fixture 'crop-output'
         $item = @(Get-ResizerQueueItems -Paths @($landscape))[0]
@@ -281,6 +334,23 @@ try {
                     Assert ($color.R -gt 230 -and $color.G -gt 230 -and $color.B -gt 230) 'Zoom 0.5 must leave a white margin above and below the photo.'
                 }
                 Assert ($image.GetPixel(4,48).G -gt $image.GetPixel(4,48).R -and $image.GetPixel(91,48).R -gt $image.GetPixel(91,48).G) 'Zoom 0.5 must show the whole photo, edge to edge.'
+            }
+        }
+        # Whole photo: the 120 x 240 fixture (green top, crimson bottom) in a 160 x 90 field is 45 px wide in the middle.
+        $rotated = @(Get-ResizerQueueItems -Paths @($exif))[0]
+        $wholeZoom = Get-ResizerContainZoom -ImageWidth 120 -ImageHeight 240 -FrameWidth 160 -FrameHeight 90
+        $options = @{ Width=160; Height=90; Ratio='16:9'; Mode='Crop'; Quality=85; Dpi=72; CropX=0.5; CropY=0.5; CropZoom=$wholeZoom }
+        $wholeItem = $rotated | Select-Object *, @{n='CropX';e={0.5}}, @{n='CropY';e={0.5}}, @{n='CropZoom';e={$wholeZoom}}
+        $wholeOut = Join-Path $fixture 'crop-whole'
+        [void](Invoke-ResizerQueueExport -Items @($wholeItem) -DestinationFolder $wholeOut -ResizeMode Crop -Ratio '16:9' -TargetWidth 160 -TargetHeight 90 -OnMessage {})
+        foreach ($bytes in @((Get-ResizerPreviewData -Path $exif -Options $options).Bytes, [IO.File]::ReadAllBytes(@(Get-ChildItem -LiteralPath $wholeOut -File)[0].FullName))) {
+            Read-TestImage $bytes { param($image)
+                Assert ($image.Width -eq 160 -and $image.Height -eq 90) 'The whole-photo result must keep the target size.'
+                foreach ($x in 10,45,115,150) { $color = $image.GetPixel($x, 45); Assert ($color.R -gt 230 -and $color.G -gt 230 -and $color.B -gt 230) 'A whole portrait photo in a landscape field must have white on both sides.' }
+                Assert ($image.GetPixel(80,4).G -gt $image.GetPixel(80,4).R -and $image.GetPixel(80,85).R -gt $image.GetPixel(80,85).G) 'The whole photo must be visible from its top edge to its bottom edge.'
+                # The photo is 45 px wide, from x = 57.5 to 102.5: colour just inside both edges, white just outside.
+                foreach ($x in 61,99) { Assert ($image.GetPixel($x,4).G -gt $image.GetPixel($x,4).R + 40) 'The whole photo must keep its full width.' }
+                foreach ($x in 52,108) { $color = $image.GetPixel($x, 4); Assert ($color.R -gt 230 -and $color.G -gt 230 -and $color.B -gt 230) 'The whole photo must not be wider than its proportions allow.' }
             }
         }
         # Frame 60 px wide at x = 45..105 lies inside the green half only when both the position and the zoom are applied.

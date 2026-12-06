@@ -181,44 +181,87 @@ function Get-ResizerCropZone {
     return 'M'
 }
 
-function Get-ResizerCropDrag {
-    # Frame after dragging it (zone M) or one of its edges/corners. All values are in displayed pixels.
-    # BaseWidth is the frame width at zoom 1. The opposite edge or corner stays in place; the proportions never change.
-    # A frame that would leave the photo slides back over it; one larger than the photo (zoom below 1) keeps the photo inside.
+function Get-ResizerContainZoom {
+    # Zoom at which the whole photo fits the field; 1 is the zoom at which the photo fills it.
+    param([double]$ImageWidth, [double]$ImageHeight, [double]$FrameWidth, [double]$FrameHeight)
+    # Cross products keep whole numbers exact: a 3000 x 300 photo in a 900 x 900 field gives 0.1, not a hair less.
+    $acrossX = $FrameWidth * $ImageHeight; $acrossY = $FrameHeight * $ImageWidth
+    return [Math]::Min($acrossX, $acrossY) / [Math]::Max($acrossX, $acrossY)
+}
+
+function Get-ResizerWheelZoom {
+    # One wheel step changes the zoom by 10 %. Of the two stops ("fills the field" and "whole photo") the step passes,
+    # the first one on the way wins; the current zoom is not a stop, and neither is one below the minimum.
+    # A step that ends on a stop up to rounding (1.21 -> 1.1 -> 1.0000000000000002) counts as reaching it.
+    param([double]$Zoom, [int]$Delta, [double]$ContainZoom)
+    $raw = $Zoom * $(if ($Delta -gt 0) { 1.1 } else { 1 / 1.1 })
+    $next = $raw; $nearest = [double]::PositiveInfinity
+    foreach ($stop in @(1.0, $ContainZoom)) {
+        $distance = [Math]::Abs($stop - $Zoom)
+        if ($distance -gt 1e-9 -and $stop -ge 0.1 - 1e-9 -and $distance -lt $nearest -and (($Zoom - $stop) * ($raw - $stop) -lt 0 -or [Math]::Abs($raw - $stop) -lt 1e-9)) { $next = $stop; $nearest = $distance }
+    }
+    return [Math]::Max(0.1, [Math]::Min(4.0, $next))
+}
+
+function Get-ResizerPhotoDrag {
+    # The field (FrameWidth x FrameHeight, origin in its top-left corner) stays put; the photo moves and scales under it.
+    # Left/Top/Width describe the photo when the gesture started, in the units of the field (displayed pixels for the mouse).
+    # Zone M moves the photo by the pointer movement. An edge or corner zone resizes it around the opposite edge or corner
+    # and snaps to "fills the field" and "whole photo". Scale resizes it around AnchorX/AnchorY (wheel, slider) without snapping.
+    # A photo larger than the field always covers it; a smaller one stays inside. ImageWidth/ImageHeight give the proportions.
     param(
-        [string]$Zone, [double]$Left, [double]$Top, [double]$Width, [double]$Height, [double]$BaseWidth,
-        [double]$ImageWidth, [double]$ImageHeight, [double]$StartX, [double]$StartY, [double]$X, [double]$Y,
-        [double]$CropX = 0.5, [double]$CropY = 0.5
+        [double]$FrameWidth, [double]$FrameHeight, [double]$ImageWidth, [double]$ImageHeight,
+        [double]$Left, [double]$Top, [double]$Width,
+        [string]$Zone = 'M', [double]$StartX = 0, [double]$StartY = 0, [double]$X = 0, [double]$Y = 0,
+        [double]$Scale = 1, [double]$AnchorX = 0, [double]$AnchorY = 0,
+        [double]$CropX = 0.5, [double]$CropY = 0.5,
+        # The "whole photo" stop. The window passes the one computed from the result size, so every gesture uses the same number.
+        [double]$ContainZoom = 0
     )
-    $aspect = $Width / $Height
-    $right = $Left + $Width; $bottom = $Top + $Height
-    $centreX = $Left + $Width / 2; $centreY = $Top + $Height / 2
-    $newWidth = $Width; $newLeft = $Left; $newTop = $Top
+    if ($ContainZoom -le 0) { $ContainZoom = Get-ResizerContainZoom -ImageWidth $ImageWidth -ImageHeight $ImageHeight -FrameWidth $FrameWidth -FrameHeight $FrameHeight }
+    $aspect = $ImageWidth / $ImageHeight
+    $height = $Width / $aspect
+    # Photo width at zoom 1.
+    $fill = [Math]::Max($FrameWidth, $FrameHeight * $aspect)
+    $newLeft = $Left; $newTop = $Top; $factor = $Scale; $snaps = $false
     if ($Zone -eq 'M') {
-        $newLeft = $Left + $X - $StartX; $newTop = $Top + $Y - $StartY
+        $newLeft += $X - $StartX; $newTop += $Y - $StartY
     } else {
         $hasX = $Zone -match '[LR]'; $hasY = $Zone -match '[TB]'
-        $wanted = 0.0
-        # Sizes follow the pointer movement, so a press anywhere in the grab zone does not make the frame jump.
+        # Sizes follow the pointer movement, so a press anywhere in the grab zone does not make the photo jump.
         $growX = if ($Zone -match 'R') { $X - $StartX } elseif ($Zone -match 'L') { $StartX - $X } else { 0.0 }
         $growY = if ($Zone -match 'B') { $Y - $StartY } elseif ($Zone -match 'T') { $StartY - $Y } else { 0.0 }
-        if ($hasX -and $hasY) {
-            # A corner follows the pointer movement projected onto the frame diagonal.
-            $wanted = $Width * (1 + ($growX * $Width + $growY * $Height) / ($Width * $Width + $Height * $Height))
-        } elseif ($hasX) { $wanted = $Width + $growX } else { $wanted = ($Height + $growY) * $aspect }
-        $newWidth = [Math]::Max($BaseWidth / 4.0, [Math]::Min($BaseWidth * 2.0, $wanted))
-        # Close to the full photo the frame snaps to it, so a white margin never appears by accident.
-        if (($growX -ne 0 -or $growY -ne 0) -and [Math]::Abs($newWidth - $BaseWidth) -lt 0.02 * $BaseWidth) { $newWidth = $BaseWidth }
-        $newLeft = if ($Zone -match 'R') { $Left } elseif ($Zone -match 'L') { $right - $newWidth } else { $centreX - $newWidth / 2 }
-        $newTop = if ($Zone -match 'B') { $Top } elseif ($Zone -match 'T') { $bottom - $newWidth / $aspect } else { $centreY - $newWidth / $aspect / 2 }
+        # A corner follows the pointer movement projected onto the photo diagonal.
+        $factor = if ($hasX -and $hasY) { 1 + ($growX * $Width + $growY * $height) / ($Width * $Width + $height * $height) }
+            elseif ($hasX) { 1 + $growX / $Width } else { 1 + $growY / $height }
+        $AnchorX = if ($Zone -match 'R') { $Left } elseif ($Zone -match 'L') { $Left + $Width } else { $Left + $Width / 2 }
+        $AnchorY = if ($Zone -match 'B') { $Top } elseif ($Zone -match 'T') { $Top + $height } else { $Top + $height / 2 }
+        $snaps = $growX -ne 0 -or $growY -ne 0
     }
-    $travelX = $ImageWidth - $newWidth; $travelY = $ImageHeight - $newWidth / $aspect
-    # An axis with less than half a displayed pixel of travel keeps the position the gesture started with (CropX/CropY).
-    # Negative travel means the photo moves inside the frame; the same ratio applies.
+    $zoom = $Width * $factor / $fill
+    if ($snaps) {
+        # Near these two sizes the photo snaps, so a thin white strip or a cut-off edge never appears by accident.
+        # The nearer of the two wins when both are close (a photo almost as wide as the field); a stop below the minimum is none.
+        # A stop of exactly 0.1 may come out a rounding error lower.
+        $raw = $zoom; $nearest = [double]::PositiveInfinity
+        foreach ($stop in @(1.0, $ContainZoom)) {
+            $distance = [Math]::Abs($raw - $stop)
+            if ($stop -ge 0.1 - 1e-9 -and $distance -lt 0.02 * $stop -and $distance -lt $nearest) { $zoom = $stop; $nearest = $distance }
+        }
+    }
+    # The limits come after the stops, so a pull far past a stop near the minimum still reaches the minimum.
+    $zoom = [Math]::Max(0.1, [Math]::Min(4.0, $zoom))
+    $newWidth = $fill * $zoom
+    $factor = $newWidth / $Width
+    $newLeft = $AnchorX - ($AnchorX - $newLeft) * $factor
+    $newTop = $AnchorY - ($AnchorY - $newTop) * $factor
+    $travelX = $FrameWidth - $newWidth; $travelY = $FrameHeight - $newWidth / $aspect
+    # An axis with less than half a unit of travel keeps the position the gesture started with (CropX/CropY).
+    # The sign of the travel flips when the photo gets smaller than the field; the same ratio applies.
     return @{
         CropX = if ([Math]::Abs($travelX) -gt 0.5) { [Math]::Max(0.0, [Math]::Min(1.0, $newLeft / $travelX)) } else { $CropX }
         CropY = if ([Math]::Abs($travelY) -gt 0.5) { [Math]::Max(0.0, [Math]::Min(1.0, $newTop / $travelY)) } else { $CropY }
-        CropZoom = [Math]::Max(0.5, [Math]::Min(4.0, $BaseWidth / $newWidth))
+        CropZoom = $zoom
     }
 }
 

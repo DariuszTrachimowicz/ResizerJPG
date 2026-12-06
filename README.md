@@ -41,14 +41,17 @@ Po lewej jest kolejka konkretnych zdjec, grupowana wedlug folderow zrodlowych. G
 
 ### Kadrowanie
 
-Dopasowanie `Przytnij` wypelnia caly format wyniku wybranym fragmentem zdjecia. Fragment wskazuje ramka kadru, ktora ma zawsze proporcje wyniku.
+Dopasowanie `Przytnij` dziala jak ramka w programie graficznym: najpierw wybierasz pole, czyli wymiary wyniku (profil albo wlasna szerokosc i wysokosc), a potem ustawiasz w nim zdjecie. Pole stoi w miejscu, a zdjecie przesuwasz i skalujesz pod nim.
 
-- `Kadr dla wszystkich zdjec` ustawia polozenie ramki w calej kolejce: srodek, gora, dol, lewa albo prawa strona. Przydaje sie na przyklad wtedy, gdy przyciecie od srodka ucina glowy.
-- `Ustaw kadr` pokazuje oryginal z ramka. Ramke przesuwasz myszka, a jej wielkosc zmieniasz, ciagnac za naroznik lub bok, suwakiem `Przyblizenie tego zdjecia` albo kolkiem myszy nad ramka. Przeciwlegly naroznik lub bok zostaje wtedy w miejscu, dopoki ramka miesci sie na zdjeciu; ciagnieta dalej rosnie i przesuwa sie po zdjeciu.
-- Reczny kadr dotyczy tylko wybranego zdjecia i ma pierwszenstwo przed ustawieniem dla kolejki. `Przywroc` go usuwa.
-- Przyblizenie ma zakres 50-400 %. Ponizej 100 % ramka jest wieksza niz zdjecie: zdjecie wychodzi mniejsze, a tam, gdzie ramka wystaje poza zdjecie, zostaje biale tlo. Podglad pomniejsza sie wtedy tak, zeby bylo widac cala ramke. Ramka ciagnieta w poblize 100 % zatrzymuje sie dokladnie na 100 %.
-- Gdy ramka obejmuje mniej pikseli niz rozmiar wyniku, program o tym informuje, bo zdjecie zostanie powiekszone i straci ostrosc.
-- Widok `Wynik` i eksport uzywaja dokladnie tej ramki. `Wyczysc` usuwa reczne kadry razem z kolejka.
+- Po wybraniu `Przytnij` podglad pokazuje pole z czarnym obrysem i zdjecie pod nim. Czesc zdjecia poza polem jest przygaszona i nie trafi do wyniku. Biale miejsce w polu bedzie bialym tlem wyniku.
+- Zdjecie przesuwasz myszka. Jego wielkosc zmieniasz kolkiem myszy (wokol miejsca pod kursorem), suwakiem `Wielkosc tego zdjecia w polu` albo ciagnac za naroznik lub bok zdjecia.
+- `Wypelnij pole` ustawia wielkosc, przy ktorej zdjecie dokladnie zakrywa cale pole (100 %). `Zmiesc cale` ustawia wielkosc, przy ktorej cale zdjecie miesci sie w polu, z bialym tlem po bokach albo u gory i dolu.
+- Wielkosc ma zakres 10-400 %. Zdjecie wieksze od pola zawsze zakrywa cale pole, a mniejsze zostaje wewnatrz pola. Gdy naroznik zdjecia lezy poza widokiem, uzyj kolka albo suwaka. Kolko i ciagniecie za naroznik zatrzymuja sie dokladnie na `Wypelnij pole` i `Zmiesc cale`.
+- `Polozenie wszystkich zdjec w polu` ustawia cala kolejke naraz: srodek, gora, dol, lewa albo prawa strona. Przydaje sie na przyklad wtedy, gdy przyciecie od srodka ucina glowy.
+- Reczne ustawienie dotyczy tylko wybranego zdjecia i ma pierwszenstwo przed ustawieniem dla kolejki. `Przywroc` je usuwa.
+- Gdy w polu jest mniej pikseli zdjecia niz rozmiar wyniku, program o tym informuje, bo zdjecie zostanie powiekszone i straci ostrosc.
+- Przy orientacji `Automatyczna` pole obraca sie razem ze zdjeciem: pionowe zdjecie dostaje pole pionowe, poziome dostaje poziome.
+- Widok `Wynik` i eksport uzywaja dokladnie tego ustawienia. `Wyczysc` usuwa reczne ustawienia razem z kolejka.
 
 ### Przeciaganie folderow i plikow
 

@@ -418,7 +418,8 @@ function Get-CropSourceRect {
         $height = $width / $targetRatio
     }
 
-    $zoom = [Math]::Max(0.5, [Math]::Min(4.0, $CropZoom))
+    # 0.1 lets a whole 3:1 panorama fit a 9:16 field (it needs 0.19).
+    $zoom = [Math]::Max(0.1, [Math]::Min(4.0, $CropZoom))
     $width = $width / $zoom
     $height = $height / $zoom
 

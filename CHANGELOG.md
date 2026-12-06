@@ -1,5 +1,14 @@
 # Zmiany
 
+## 2.6.0 - 2026-12-06
+
+- Kadrowanie dziala teraz jak ramka w programie graficznym: pole o wymiarach wyniku stoi w miejscu, a zdjecie przesuwa sie i skaluje pod nim. Wczesniej bylo odwrotnie, ramka jezdzila po nieruchomym zdjeciu.
+- Wybranie `Przytnij` od razu pokazuje pole ze zdjeciem. Czesc zdjecia poza polem jest przygaszona, biale miejsce w polu to tlo wyniku.
+- Zdjecie mozna przesuwac myszka i skalowac kolkiem (wokol kursora), suwakiem albo ciagnac za naroznik lub bok zdjecia.
+- Nowe przyciski `Wypelnij pole` i `Zmiesc cale`. Wielkosc ma zakres 10-400 % zamiast 50-400 %, wiec cale pionowe zdjecie miesci sie w poziomym polu i odwrotnie.
+- Kolko i ciagniecie za naroznik zatrzymuja sie dokladnie na wielkosci, przy ktorej zdjecie wypelnia pole albo miesci sie w nim cale.
+- Zapisane ustawienia zdjec, podglad `Wynik` i eksport dzialaja jak dotad. Bez zmian w trybie `Cale zdjecie`.
+
 ## 2.5.0 - 2026-12-06
 
 - Oddalanie w trybie `Przytnij`: przyblizenie ma teraz zakres 50-400 %. Ponizej 100 % ramka jest wieksza niz zdjecie, wiec zdjecie wychodzi mniejsze, a tam, gdzie ramka wystaje poza zdjecie, zostaje biale tlo.

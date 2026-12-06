@@ -17,7 +17,7 @@ function Named([string]$name) { return $xml.SelectSingleNode("//*[@x:Name='$name
 $required = @(
     'MainLayout','QueueColumn','InspectorColumn','Sources','SourceCount','SelectAll','Before','After','Preview','PreviewSurface','PreviewScroll',
     'EmptyPreview','EmptyText','DropHighlight','Profile','PortraitSize','LandscapeSize','Ratio','Preset',
-    'WidthBox','HeightBox','DpiBox','Quality','QualityNumber','Mode','FitPad','FitCrop','CropPanel','CropAnchor','CropZoom','CropEdit','CropReset','CropOverlay','CropFrame',
+    'WidthBox','HeightBox','DpiBox','Quality','QualityNumber','Mode','FitPad','FitCrop','CropPanel','CropAnchor','CropZoom','CropFill','CropWhole','CropEdit','CropReset','PreviewStage','CropOverlay','CropShade','CropFrame',
     'DimensionsExpander','Settings','BrandLink','BrandLogo','UpdatesButton','UpdatesCaption',
     'VersionFooter','InstalledVersion','RepositoryLink','UpdateOverlay','CheckUpdate','InstallUpdate',
     'CloseUpdates','AutoUpdate','UpdateStatus','UpdateProgress','LogOverlay','Log','LogButton','CloseLog',
@@ -39,9 +39,10 @@ $columns = $layout.SelectNodes('w:Grid.ColumnDefinitions/w:ColumnDefinition', $n
 Assert ($columns.Count -eq 3 -and $columns[0].Width -eq '360' -and $columns[1].Width -eq '*' -and $columns[2].Width -eq '304') 'Desktop pane contract must be 360 / fluid / 304.'
 Assert ($columns[0].MinWidth -eq '280' -and $columns[1].MinWidth -eq '320' -and $columns[2].MinWidth -eq '280') 'Compact panes must not squeeze queue/inspector below 280 or preview below 320.'
 Assert ((Named 'SelectAll').IsThreeState -eq 'True') 'SelectAll must represent partial inclusion.'
-Assert ((Named 'CropFrame').GetAttribute('Fill') -eq 'Transparent' -and (Named 'CropFrame').GetAttribute('IsHitTestVisible') -ne 'False') 'A frame larger than the photo must take the mouse outside the overlay.'
+Assert ((Named 'CropFrame').GetAttribute('IsHitTestVisible') -eq 'False' -and (Named 'CropShade').GetAttribute('IsHitTestVisible') -ne 'False') 'The field outline stays put; the shade around it must take the mouse so the photo can be grabbed anywhere.'
+Assert ([double](Named 'CropZoom').Minimum -eq 10 -and (Named 'CropZoom').GetAttribute('IsSnapToTickEnabled') -ne 'True') 'The size slider must start at the minimum zoom of 10 % and show sizes such as 44 %.'
 Assert ((Named 'PreviewScroll').GetAttribute('HorizontalScrollBarVisibility') -eq 'Auto' -and (Named 'PreviewScroll').GetAttribute('VerticalScrollBarVisibility') -eq 'Auto') 'Zoomed preview must pan in both axes.'
-Assert ((Named 'Preview').Stretch -eq 'Uniform' -and $null -eq (Named 'Preview').SelectSingleNode('w:Image.LayoutTransform|w:Image.RenderTransform', $ns)) 'Preview dimensions are owned by the fit/zoom handler, not a hardcoded image transform.'
+Assert ((Named 'Preview').Stretch -eq 'Fill' -and (Named 'Preview').ParentNode.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') -eq 'PreviewStage' -and (Named 'PreviewStage').LocalName -eq 'Canvas' -and $null -eq (Named 'Preview').SelectSingleNode('w:Image.LayoutTransform|w:Image.RenderTransform', $ns)) 'The photo is placed and sized on a Canvas stage by the fit/zoom handler, not by a hardcoded image transform.'
 $sources = Named 'Sources'
 $toggle = $sources.SelectSingleNode('.//w:DataTemplate//w:CheckBox[@Tag="PhotoToggle"]', $ns)
 Assert ($null -ne $toggle -and $toggle.IsChecked -match 'Binding IsIncluded' -and $toggle.IsChecked -match 'Mode=TwoWay') 'Every photo must expose an independent two-way inclusion checkbox.'

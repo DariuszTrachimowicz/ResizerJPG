@@ -249,11 +249,12 @@
         <Grid x:Name="PreviewSurface" Grid.Row="1" Background="#E9EEF1" ClipToBounds="True">
           <ScrollViewer x:Name="PreviewScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False" PanningMode="Both" Focusable="True" AutomationProperties.Name="Podgl&#x0105;d zdj&#x0119;cia">
             <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-              <Image x:Name="Preview" Stretch="Uniform" Margin="12" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
-              <Canvas x:Name="CropOverlay" Margin="12" Background="Transparent" Cursor="SizeAll" Visibility="Collapsed" ToolTip="Przesu&#x0144; ramk&#x0119;, &#x017C;eby wybra&#x0107; kadr">
-                <Path x:Name="CropPaper" Fill="White" IsHitTestVisible="False"/>
-                <Path x:Name="CropShade" Fill="#99000000" IsHitTestVisible="False"/>
-                <Rectangle x:Name="CropFrame" Stroke="#1F2A33" StrokeThickness="2" Fill="Transparent"/>
+              <!-- The stage is the photo, or the result field while a crop is set: a Canvas keeps its own size when the photo reaches past it. -->
+              <Canvas x:Name="PreviewStage" Margin="12"><Image x:Name="Preview" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/></Canvas>
+              <Canvas x:Name="CropOverlay" Margin="12" Background="Transparent" Cursor="SizeAll" Visibility="Collapsed" ToolTip="Przeci&#x0105;gnij zdj&#x0119;cie, &#x017C;eby ustawi&#x0107; je w polu">
+                <!-- The shade fades the photo outside the field and takes the mouse there. -->
+                <Path x:Name="CropShade" Fill="#A6E9EEF1"/>
+                <Rectangle x:Name="CropFrame" Stroke="#1F2A33" StrokeThickness="2" IsHitTestVisible="False"/>
                 <Path x:Name="CropHandles" Fill="White" Stroke="#1F2A33" StrokeThickness="1" IsHitTestVisible="False"/>
               </Canvas>
             </Grid>
@@ -297,13 +298,15 @@
             </Grid>
             <ComboBox x:Name="Mode" SelectedIndex="0" Visibility="Collapsed"><ComboBoxItem Content="Ca&#x0142;e zdj&#x0119;cie, bia&#x0142;e t&#x0142;o"/><ComboBoxItem Content="Przytnij do formatu"/></ComboBox>
             <StackPanel x:Name="CropPanel" Visibility="Collapsed" Margin="0,10,0,0">
-              <TextBlock Text="Kadr dla wszystkich zdj&#x0119;&#x0107;" Style="{StaticResource FieldLabel}"/>
-              <ComboBox x:Name="CropAnchor" SelectedIndex="0" AutomationProperties.Name="Po&#x0142;o&#x017C;enie kadru dla wszystkich zdj&#x0119;&#x0107;"><ComboBoxItem Content="&#x015A;rodek"/><ComboBoxItem Content="G&#x00F3;ra"/><ComboBoxItem Content="D&#x00F3;&#x0142;"/><ComboBoxItem Content="Lewa strona"/><ComboBoxItem Content="Prawa strona"/></ComboBox>
-              <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Przybli&#x017C;enie tego zdj&#x0119;cia" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/><TextBlock x:Name="CropZoomCaption" Grid.Column="1" Text="100 %" Style="{StaticResource Metadata}" VerticalAlignment="Center"/></Grid>
-              <Slider x:Name="CropZoom" Minimum="50" Maximum="400" Value="100" SmallChange="5" LargeChange="25" TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="Przybli&#x017C;enie kadru wybranego zdj&#x0119;cia"/>
-              <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Button x:Name="CropEdit" Content="Ustaw kadr" Padding="4,7" ToolTip="Poka&#x017C; orygina&#x0142; z ramk&#x0105; kadru"/>
-                <Button x:Name="CropReset" Grid.Column="2" Content="Przywr&#x00F3;&#x0107;" Padding="4,7" IsEnabled="False" ToolTip="Usu&#x0144; r&#x0119;czny kadr tego zdj&#x0119;cia"/>
+              <TextBlock Text="Po&#x0142;o&#x017C;enie wszystkich zdj&#x0119;&#x0107; w polu" Style="{StaticResource FieldLabel}"/>
+              <ComboBox x:Name="CropAnchor" SelectedIndex="0" AutomationProperties.Name="Po&#x0142;o&#x017C;enie wszystkich zdj&#x0119;&#x0107; w polu"><ComboBoxItem Content="&#x015A;rodek"/><ComboBoxItem Content="G&#x00F3;ra"/><ComboBoxItem Content="D&#x00F3;&#x0142;"/><ComboBoxItem Content="Lewa strona"/><ComboBoxItem Content="Prawa strona"/></ComboBox>
+              <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Wielko&#x015B;&#x0107; tego zdj&#x0119;cia w polu" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/><TextBlock x:Name="CropZoomCaption" Grid.Column="1" Text="100 %" Style="{StaticResource Metadata}" VerticalAlignment="Center"/></Grid>
+              <Slider x:Name="CropZoom" Minimum="10" Maximum="400" Value="100" SmallChange="1" LargeChange="10" AutomationProperties.Name="Wielko&#x015B;&#x0107; wybranego zdj&#x0119;cia w polu"/>
+              <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="8"/><RowDefinition/></Grid.RowDefinitions>
+                <Button x:Name="CropFill" Content="Wype&#x0142;nij pole" Padding="4,7" ToolTip="Ustaw zdj&#x0119;cie tak, &#x017C;eby zakry&#x0142;o ca&#x0142;e pole"/>
+                <Button x:Name="CropWhole" Grid.Column="2" Content="Zmie&#x015B;&#x0107; ca&#x0142;e" Padding="4,7" ToolTip="Ustaw zdj&#x0119;cie tak, &#x017C;eby ca&#x0142;e zmie&#x015B;ci&#x0142;o si&#x0119; w polu"/>
+                <Button x:Name="CropEdit" Grid.Row="2" Content="Ustaw w polu" Padding="4,7" ToolTip="Poka&#x017C; pole i ustaw w nim zdj&#x0119;cie"/>
+                <Button x:Name="CropReset" Grid.Row="2" Grid.Column="2" Content="Przywr&#x00F3;&#x0107;" Padding="4,7" IsEnabled="False" ToolTip="Usu&#x0144; r&#x0119;czne ustawienie tego zdj&#x0119;cia"/>
               </Grid>
               <TextBlock x:Name="CropHint" Style="{StaticResource Metadata}" TextWrapping="Wrap" Margin="0,8,0,0"/>
             </StackPanel>

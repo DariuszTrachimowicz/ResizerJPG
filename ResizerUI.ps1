@@ -95,11 +95,52 @@ function Show-ResizerWindow {
         [void]$canvas.Children.Add($path)
         $box=New-Object Windows.Controls.Viewbox; $box.Child=$canvas; $ui[$key].Content=$box
     }
-    $configDirectory=Join-Path $env:LOCALAPPDATA 'DigitalXperts\ResizerJPG'
+    # RESIZER_CONFIG_DIR keeps test runs away from the settings of the person using the program.
+    $configDirectory=if ($env:RESIZER_CONFIG_DIR) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:RESIZER_CONFIG_DIR) } else { Join-Path $env:LOCALAPPDATA 'DigitalXperts\ResizerJPG' }
     $configFile=Join-Path $configDirectory 'settings.json'
-    if (Test-Path -LiteralPath $configFile) {
-        try { $settings=Get-Content -LiteralPath $configFile -Raw | ConvertFrom-Json; $ui.AutoUpdate.IsChecked=[bool]$settings.CheckOnStartup } catch { }
+    # Field sizes saved by the user, as 'W x H'.
+    $savedSizes=New-Object 'Collections.Generic.List[string]'
+    function Read-Settings([switch]$Strict) {
+        # Each setting is read on its own, so a missing or damaged one does not take the others with it.
+        $result=@{CheckOnStartup=$null;Sizes=(New-Object 'Collections.Generic.List[string]')}
+        $settings=$null
+        # Strict, before a write: a file that cannot be read is not an empty one, or the write would wipe the saved sizes.
+        # Only a missing file or folder means "no settings yet"; the file is read directly, because Test-Path also says no when access is denied.
+        try {
+            $text=[IO.File]::ReadAllText($configFile)
+            # An empty file (a write cut short) holds nothing to lose and must not block saving for good.
+            if ($text.Trim()) { $settings=$text | ConvertFrom-Json }
+        } catch [IO.FileNotFoundException],[IO.DirectoryNotFoundException] {
+        } catch { if ($Strict) { throw ('Nie mozna odczytac pliku ustawien {0}: {1}' -f $configFile,$_.Exception.Message) } }
+        if ($null -eq $settings) { return $result }
+        if ($null -ne $settings.PSObject.Properties['CheckOnStartup']) { $result.CheckOnStartup=$settings.CheckOnStartup -eq $true }
+        if ($null -ne $settings.PSObject.Properties['Sizes']) {
+            foreach ($entry in @($settings.Sizes)) {
+                if ($entry -isnot [string] -or $entry -notmatch '\A([0-9]{1,5}) x ([0-9]{1,5})\z') { continue }
+                $width=[int]$Matches[1]; $height=[int]$Matches[2]; $size="$width x $height"
+                if ($width -ge 1 -and $width -le 20000 -and $height -ge 1 -and $height -le 20000 -and -not $result.Sizes.Contains($size)) { $result.Sizes.Add($size) }
+            }
+        }
+        return $result
     }
+    function Save-Settings([string]$Add='',[string]$Remove='') {
+        # Another open window may have saved sizes meanwhile: the file is read again and changed under a lock shared by all windows.
+        $mutex=New-Object Threading.Mutex($false,'ResizerJPG-settings'); $held=$false
+        try {
+            try { $held=$mutex.WaitOne(1000) } catch [Threading.AbandonedMutexException] { $held=$true }
+            if (-not $held) { throw 'Ustawienia sa zajete przez inne okno programu.' }
+            $sizes=(Read-Settings -Strict).Sizes
+            if ($Add -and -not $sizes.Contains($Add)) { $sizes.Add($Add) }
+            if ($Remove) { [void]$sizes.Remove($Remove) }
+            [void](New-Item -ItemType Directory -Path $configDirectory -Force)
+            [IO.File]::WriteAllText($configFile,(@{CheckOnStartup=[bool]$ui.AutoUpdate.IsChecked;Sizes=@($sizes)}|ConvertTo-Json))
+            # The list in this window changes only after the file took the change, and only when the list was what changed.
+            if ($Add -or $Remove) { $savedSizes.Clear(); $savedSizes.AddRange($sizes) }
+        } finally { if ($held) { $mutex.ReleaseMutex() }; $mutex.Dispose() }
+    }
+    $stored=Read-Settings
+    if ($null -ne $stored.CheckOnStartup) { $ui.AutoUpdate.IsChecked=$stored.CheckOnStartup }
+    $savedSizes.AddRange($stored.Sizes)
 
     function Get-ExportOptions {
         $state.InvalidControl=$null
@@ -327,6 +368,7 @@ switch ($kind) {
     }
     function Request-Preview {
         if ($state.Updating -or $state.Closed) { return }
+        $ui.RemoveSize.IsEnabled=[string]$ui.Preset.SelectedItem -like '* (zapisany)'
         # Settings were just applied: a size typed before that no longer waits to be applied.
         $ui.WidthBox.Tag=$false; $ui.HeightBox.Tag=$false
         # The two sizes of the automatic orientation mean nothing for a field that does not turn.
@@ -498,6 +540,7 @@ switch ($kind) {
                 default { @('2880 x 1920','1619 x 1080','1920 x 1080','1280 x 720','Wlasny') }
             }
             foreach ($size in $sizes) { [void]$ui.Preset.Items.Add($size) }
+            foreach ($size in $savedSizes) { [void]$ui.Preset.Items.Add("$size (zapisany)") }
             $ui.Preset.SelectedIndex=0
             if ($ui.Preset.SelectedItem -match '^(\d+) x (\d+)$') { $ui.WidthBox.Text=$Matches[1]; $ui.HeightBox.Text=$Matches[2] }
         } finally { $state.Updating=$wasUpdating }
@@ -514,7 +557,34 @@ switch ($kind) {
     $ui.Preset.Add_SelectionChanged({
         if ($state.Updating) { return }
         Set-Custom
+        if ([string]$ui.Preset.SelectedItem -match '^(\d+ x \d+) \(zapisany\)$') { Select-SavedSize $Matches[1]; return }
         if ($ui.Preset.SelectedItem -match '^(\d+) x (\d+)$') { $state.Updating=$true; $ui.WidthBox.Text=$Matches[1]; $ui.HeightBox.Text=$Matches[2]; $state.Updating=$false }
+        Request-Preview
+    })
+    # A saved size is an exact field: it fills the boxes, stops the field from turning and opens the mode that shows it.
+    function Select-SavedSize([string]$Size) {
+        $state.Updating=$true
+        try {
+            $parts=$Size -split ' x '; $ui.WidthBox.Text=$parts[0]; $ui.HeightBox.Text=$parts[1]
+            $ui.Ratio.SelectedIndex=3; Set-Presets
+            $ui.Preset.SelectedItem="$Size (zapisany)"
+        } finally { $state.Updating=$false }
+        Show-FieldMode
+    }
+    $ui.SaveSize.Add_Click({
+        $width=0; $height=0
+        if (-not ([int]::TryParse($ui.WidthBox.Text,[ref]$width) -and [int]::TryParse($ui.HeightBox.Text,[ref]$height)) -or $width -lt 1 -or $height -lt 1 -or $width -gt 20000 -or $height -gt 20000) { $ui.Status.Text='Wpisz szerokosc i wysokosc od 1 do 20000, zeby zapisac rozmiar.'; return }
+        $size="$width x $height"
+        # A size that did not reach the file is not on the list either, so saving can be tried again.
+        try { Save-Settings -Add $size } catch { $ui.Status.Text='Nie udalo sie zapisac rozmiaru: '+$_.Exception.Message; return }
+        Set-Custom; Select-SavedSize $size
+    })
+    $ui.RemoveSize.Add_Click({
+        if ([string]$ui.Preset.SelectedItem -notmatch '^(\d+ x \d+) \(zapisany\)$') { return }
+        try { Save-Settings -Remove $Matches[1] } catch { $ui.Status.Text='Nie udalo sie zapisac listy rozmiarow: '+$_.Exception.Message; return }
+        # The field stays as it is; only the list entry goes.
+        $state.Updating=$true
+        try { Set-Presets } finally { $state.Updating=$false }
         Request-Preview
     })
     foreach ($box in @($ui.WidthBox,$ui.HeightBox)) {
@@ -894,7 +964,7 @@ switch ($kind) {
             $state.Installing=$false; $window.Close()
         }
     })
-    $ui.AutoUpdate.Add_Click({ [void](New-Item -ItemType Directory -Path $configDirectory -Force); [IO.File]::WriteAllText($configFile,(@{CheckOnStartup=[bool]$ui.AutoUpdate.IsChecked}|ConvertTo-Json)) })
+    $ui.AutoUpdate.Add_Click({ try { Save-Settings } catch { $ui.Status.Text='Nie udalo sie zapisac ustawien: '+$_.Exception.Message } })
     $window.Add_Closing({
         param($sender,$eventArgs)
         if ($state.Busy -or $state.Scanning) {

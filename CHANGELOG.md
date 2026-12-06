@@ -1,5 +1,11 @@
 # Zmiany
 
+## 2.9.0 - 2026-12-06
+
+- Wlasne rozmiary pola mozna zapisac na liscie. `Zapisz rozmiar` dodaje wpisana szerokosc i wysokosc do listy `Rozmiar pola (wyniku)`; zapisane pozycje maja dopisek `(zapisany)` i sa pamietane miedzy uruchomieniami programu.
+- Wybranie zapisanego rozmiaru ustawia dokladnie takie pole i wlacza dopasowanie `Ustaw w polu`.
+- `Usun z listy` usuwa wybrany zapisany rozmiar. Wbudowanych rozmiarow nie da sie usunac. Pole zostaje takie, jakie bylo.
+
 ## 2.8.0 - 2026-12-06
 
 - Wpisana szerokosc i wysokosc to teraz dokladnie pole. Wczesniej przy orientacji automatycznej program ukladal wpisane liczby dluzszym bokiem pod zdjecie, wiec po zmianie szerokosci zmieniala sie wysokosc pola. Wpisanie rozmiaru przelacza orientacje na `Dokladnie wpisany rozmiar`.

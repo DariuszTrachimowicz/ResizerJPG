@@ -152,11 +152,16 @@ function Save-UiRender($Window, [int]$Width, [int]$Height, [string]$Name) {
 }
 
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('resizer-wpf-test-' + [guid]::NewGuid())
+$previousConfigDir = $env:RESIZER_CONFIG_DIR
 $sourceA = Join-Path $fixture 'Kolekcja'
 $sourceB = Join-Path $fixture 'Inne zdjecia'
 $originalHashes = @{}
 [void](New-Item -ItemType Directory -Path $sourceA, $sourceB, (Join-Path $sourceB 'child'), (Join-Path $sourceB 'resize'))
 try {
+    # Saved sizes and other settings of this run stay in the fixture, away from the real ones.
+    $env:RESIZER_CONFIG_DIR = Join-Path $fixture 'config'
+    [void](New-Item -ItemType Directory -Path $env:RESIZER_CONFIG_DIR)
+    [IO.File]::WriteAllText((Join-Path $env:RESIZER_CONFIG_DIR 'settings.json'), '{"Sizes":["00300 x 200","300 x 200","junk","0 x 5",["400","x","400"],"900 x 900\n","700 x 900"]}')
     foreach ($size in @(@(480,720,'produkt-pion.jpg'), @(720,480,'produkt-poziom.jpg'))) {
         $image = New-Object Drawing.Bitmap($size[0], $size[1])
         $g = [Drawing.Graphics]::FromImage($image)
@@ -720,6 +725,68 @@ try {
             $ui.WidthBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
             Invoke-ResizerUiEvents
             Assert ($ui.EmptyField.Visibility -eq 'Visible' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px$') 'A corrected size must draw the field again.'
+            # Sizes can be saved to the list, remembered between runs and removed again.
+            $settingsFile = Join-Path $env:RESIZER_CONFIG_DIR 'settings.json'
+            # The file written before the window opened had sizes only, with a duplicate under leading zeros and two bad entries.
+            Assert (@($ui.Preset.Items | Where-Object { $_ -like '*zapisany*' }) -join '|' -eq '300 x 200 (zapisany)|700 x 900 (zapisany)') 'Saved sizes must be read back, each once, without the damaged entries.'
+            foreach ($stored in '300 x 200', '700 x 900') {
+                $ui.Preset.SelectedItem = "$stored (zapisany)"
+                Invoke-ResizerUiEvents
+                Invoke-UiClick $ui.RemoveSize
+                Invoke-ResizerUiEvents
+            }
+            Assert (@($ui.Preset.Items | Where-Object { $_ -like '*zapisany*' }).Count -eq 0 -and $ui.WidthBox.Text -eq '700' -and $ui.HeightBox.Text -eq '900') 'Removed sizes must leave the list and keep the field.'
+            # A size that cannot be written to the file must not stay on the list.
+            Remove-Item -LiteralPath $settingsFile
+            [void](New-Item -ItemType Directory -Path $settingsFile)
+            Invoke-UiClick $ui.SaveSize
+            Invoke-ResizerUiEvents
+            Assert ($ui.Status.Text -match '^Nie udalo sie zapisac rozmiaru' -and @($ui.Preset.Items | Where-Object { $_ -like '*zapisany*' }).Count -eq 0) 'A failed save must leave the list unchanged so it can be tried again.'
+            Remove-Item -LiteralPath $settingsFile
+            Invoke-UiClick $ui.SaveSize
+            Invoke-ResizerUiEvents
+            Assert ([string]$ui.Preset.SelectedItem -eq '700 x 900 (zapisany)' -and @((Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).Sizes) -join '|' -eq '700 x 900') 'After the cause is gone the same save must succeed, in the window and in the file.'
+            # A settings file that cannot be read must not be replaced by an empty list.
+            [IO.File]::WriteAllText($settingsFile, '{"Sizes":["700 x 900"')
+            Invoke-UiClick $ui.RemoveSize
+            Invoke-ResizerUiEvents
+            Assert ($ui.Status.Text -match '^Nie udalo sie zapisac listy rozmiarow' -and [string]$ui.Preset.SelectedItem -eq '700 x 900 (zapisany)' -and $ui.RemoveSize.IsEnabled -and (Get-Content -LiteralPath $settingsFile -Raw) -eq '{"Sizes":["700 x 900"') 'A failed removal must keep the entry, the selection and the file.'
+            # Another window saved a size meanwhile: this window keeps it when it changes the list.
+            [IO.File]::WriteAllText($settingsFile, '{"CheckOnStartup":false,"Sizes":["700 x 900","640 x 480"]}')
+            Invoke-UiClick $ui.RemoveSize
+            Invoke-ResizerUiEvents
+            Assert (@($ui.Preset.Items | Where-Object { $_ -like '*zapisany*' }) -join '|' -eq '640 x 480 (zapisany)' -and @((Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).Sizes) -join '|' -eq '640 x 480') 'A size saved by another window must survive a change made in this one.'
+            $ui.Preset.SelectedItem = '640 x 480 (zapisany)'
+            Invoke-ResizerUiEvents
+            Invoke-UiClick $ui.RemoveSize
+            Invoke-ResizerUiEvents
+            $ui.WidthBox.Text = '500'; $ui.HeightBox.Text = '1000'
+            $ui.HeightBox.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.UIElement]::LostFocusEvent)))
+            Invoke-ResizerUiEvents
+            Assert (-not $ui.RemoveSize.IsEnabled) 'Only a saved size can be removed from the list.'
+            Invoke-UiClick $ui.SaveSize
+            Invoke-ResizerUiEvents
+            Assert ([string]$ui.Preset.SelectedItem -eq '500 x 1000 (zapisany)' -and $ui.RemoveSize.IsEnabled -and @((Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).Sizes) -contains '500 x 1000') 'Saving must add the typed size to the list and to the settings file.'
+            Invoke-UiClick $ui.SaveSize
+            Invoke-ResizerUiEvents
+            Assert (@($ui.Preset.Items | Where-Object { $_ -eq '500 x 1000 (zapisany)' }).Count -eq 1) 'Saving the same size twice must keep one entry.'
+            $ui.Profile.SelectedIndex = 0
+            Invoke-ResizerUiEvents
+            Assert ($ui.WidthBox.Text -eq '2880' -and $ui.Preset.Items -contains '500 x 1000 (zapisany)' -and -not $ui.RemoveSize.IsEnabled) 'The saved size must stay on the list under the store profile.'
+            $ui.Preset.SelectedItem = '500 x 1000 (zapisany)'
+            Invoke-ResizerUiEvents
+            Assert ($ui.WidthBox.Text -eq '500' -and $ui.HeightBox.Text -eq '1000' -and [string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.Mode.SelectedIndex -eq 1 -and [string]$ui.Preset.SelectedItem -eq '500 x 1000 (zapisany)' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px$') 'Choosing a saved size must set exactly that field.'
+            $ui.WidthBox.Text = 'x'
+            Invoke-UiClick $ui.SaveSize
+            Invoke-ResizerUiEvents
+            Assert ($ui.Status.Text -match '^Wpisz szerokosc' -and @((Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).Sizes).Count -eq 1) 'An invalid size must not be saved.'
+            $ui.WidthBox.Text = '500'
+            $ui.Preset.SelectedItem = '500 x 1000 (zapisany)'
+            Invoke-ResizerUiEvents
+            Invoke-UiClick $ui.RemoveSize
+            Invoke-ResizerUiEvents
+            Assert (@($ui.Preset.Items | Where-Object { $_ -like '*zapisany*' }).Count -eq 0 -and -not $ui.RemoveSize.IsEnabled -and @((Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).Sizes).Count -eq 0) 'Removing must take the size off the list and out of the settings file.'
+            Assert ($ui.WidthBox.Text -eq '500' -and $ui.HeightBox.Text -eq '1000' -and [string]$ui.Ratio.SelectedItem.Tag -eq 'Fixed' -and $ui.EmptyFieldSize.Text -match '^Pole 500 . 1000 px$') 'Removing a size from the list must leave the field as it is.'
             # A horizontal photo dropped into the vertical field keeps the field as it was set.
             & $ui.AddSources @($landscape.FullPath)
             Wait-UiIdle $ui 'photo added to a set field'
@@ -750,6 +817,7 @@ try {
     }
     if ($script:uiFailure) { throw $script:uiFailure }
 } finally {
+    $env:RESIZER_CONFIG_DIR = $previousConfigDir
     $full = [IO.Path]::GetFullPath($fixture)
     $prefix = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\resizer-wpf-test-'
     if ($full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { Remove-Item -LiteralPath $full -Recurse -Force }

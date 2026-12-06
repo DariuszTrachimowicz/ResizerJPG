@@ -291,6 +291,10 @@
               <StackPanel><TextBlock Text="Szeroko&#x015B;&#x0107; (px)" Style="{StaticResource Metadata}" Margin="0,0,0,7"/><TextBox x:Name="WidthBox" Text="2880" AutomationProperties.Name="Szeroko&#x015B;&#x0107; w pikselach"/></StackPanel>
               <StackPanel Grid.Column="2"><TextBlock Text="Wysoko&#x015B;&#x0107; (px)" Style="{StaticResource Metadata}" Margin="0,0,0,7"/><TextBox x:Name="HeightBox" Text="1920" AutomationProperties.Name="Wysoko&#x015B;&#x0107; w pikselach"/></StackPanel>
             </Grid>
+            <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Button x:Name="SaveSize" Content="Zapisz rozmiar" Padding="4,7" ToolTip="Dodaj wpisan&#x0105; szeroko&#x015B;&#x0107; i wysoko&#x015B;&#x0107; do listy rozmiar&#x00F3;w"/>
+              <Button x:Name="RemoveSize" Grid.Column="2" Content="Usu&#x0144; z listy" Padding="4,7" IsEnabled="False" ToolTip="Usu&#x0144; z listy wybrany zapisany rozmiar"/>
+            </Grid>
             <Grid x:Name="SizePair" Background="{StaticResource Soft}" Margin="0,8,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <StackPanel Margin="10,6,5,6"><TextBlock Text="Pion" Style="{StaticResource Metadata}"/><TextBlock x:Name="PortraitSize" Text="1920 &#x00D7; 2880 px" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
               <Border Grid.Column="1" Background="{StaticResource Line}" Margin="0,8"/>

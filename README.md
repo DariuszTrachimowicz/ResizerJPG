@@ -39,6 +39,16 @@ Po lewej jest kolejka konkretnych zdjec, grupowana wedlug folderow zrodlowych. G
 5. Kliknij `Eksportuj N zdjec`, aby zapisac tylko zaznaczone pozycje. Eksport pracuje w tle. `Zatrzymaj` zglasza kooperacyjne zatrzymanie skanowania lub eksportu; nie przerywa zapisu biezacego zdjecia. Zamkniecie okna podczas tej pracy rowniez czeka na jej bezpieczne zakonczenie. Dziennik zawiera szczegoly i bledy.
 6. `Otworz wynik` otwiera folder wynikowy, a przy kilku folderach pozwala wybrac jeden z menu.
 
+### Kadrowanie
+
+Dopasowanie `Przytnij` wypelnia caly format wyniku wybranym fragmentem zdjecia. Fragment wskazuje ramka kadru, ktora ma zawsze proporcje wyniku.
+
+- `Kadr dla wszystkich zdjec` ustawia polozenie ramki w calej kolejce: srodek, gora, dol, lewa albo prawa strona. Przydaje sie na przyklad wtedy, gdy przyciecie od srodka ucina glowy.
+- `Ustaw kadr` pokazuje oryginal z ramka. Ramke przesuwasz myszka, a jej wielkosc zmieniasz, ciagnac za naroznik lub bok, suwakiem `Przyblizenie tego zdjecia` albo kolkiem myszy nad ramka. Przeciwlegly naroznik lub bok zostaje wtedy w miejscu.
+- Reczny kadr dotyczy tylko wybranego zdjecia i ma pierwszenstwo przed ustawieniem dla kolejki. `Przywroc` go usuwa.
+- Przyblizenie ma zakres 100-400 %. Gdy ramka obejmuje mniej pikseli niz rozmiar wyniku, program o tym informuje, bo zdjecie zostanie powiekszone i straci ostrosc.
+- Widok `Wynik` i eksport uzywaja dokladnie tej ramki. `Wyczysc` usuwa reczne kadry razem z kolejka.
+
 ### Przeciaganie folderow i plikow
 
 **Cale glowne okno przyjmuje upuszczane foldery i pliki JPG/JPEG. Nie ma osobnego pola do wrzucania plikow.** Najpierw zamknij nakladki `Aktualizacje` lub `Dziennik` przyciskiem X albo klawiszem `Esc`. Podczas przeciagania poprawnych plikow lub folderow obszar podgladu podswietla sie na niebiesko. Eksport i pobieranie aktualizacji blokuja przyjmowanie nowych zrodel; poczekaj na koniec tej pracy.

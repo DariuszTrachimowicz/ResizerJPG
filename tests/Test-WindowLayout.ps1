@@ -17,7 +17,7 @@ function Named([string]$name) { return $xml.SelectSingleNode("//*[@x:Name='$name
 $required = @(
     'MainLayout','QueueColumn','InspectorColumn','Sources','SourceCount','SelectAll','Before','After','Preview','PreviewSurface','PreviewScroll',
     'EmptyPreview','EmptyText','DropHighlight','Profile','PortraitSize','LandscapeSize','Ratio','Preset',
-    'WidthBox','HeightBox','DpiBox','Quality','QualityNumber','Mode','FitPad','FitCrop',
+    'WidthBox','HeightBox','DpiBox','Quality','QualityNumber','Mode','FitPad','FitCrop','CropPanel','CropAnchor','CropZoom','CropEdit','CropReset','CropOverlay','CropFrame',
     'DimensionsExpander','Settings','BrandLink','BrandLogo','UpdatesButton','UpdatesCaption',
     'VersionFooter','InstalledVersion','RepositoryLink','UpdateOverlay','CheckUpdate','InstallUpdate',
     'CloseUpdates','AutoUpdate','UpdateStatus','UpdateProgress','LogOverlay','Log','LogButton','CloseLog',

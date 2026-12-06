@@ -395,6 +395,40 @@ function Save-Jpeg {
     }
 }
 
+function Get-CropSourceRect {
+    # CropX/CropY: position of the frame within its free travel (0 = left/top, 0.5 = centre, 1 = right/bottom).
+    # CropZoom: 1 = the largest frame that fits the photo; 2 = half of that size.
+    param(
+        [double]$ImageWidth,
+        [double]$ImageHeight,
+        [double]$TargetWidth,
+        [double]$TargetHeight,
+        [double]$CropX = 0.5,
+        [double]$CropY = 0.5,
+        [double]$CropZoom = 1.0
+    )
+
+    $targetRatio = $TargetWidth / $TargetHeight
+    if (($ImageWidth / $ImageHeight) -gt $targetRatio) {
+        $height = $ImageHeight
+        $width = $height * $targetRatio
+    } else {
+        $width = $ImageWidth
+        $height = $width / $targetRatio
+    }
+
+    $zoom = [Math]::Max(1.0, [Math]::Min(4.0, $CropZoom))
+    $width = $width / $zoom
+    $height = $height / $zoom
+
+    return [pscustomobject]@{
+        X = ($ImageWidth - $width) * [Math]::Max(0.0, [Math]::Min(1.0, $CropX))
+        Y = ($ImageHeight - $height) * [Math]::Max(0.0, [Math]::Min(1.0, $CropY))
+        Width = $width
+        Height = $height
+    }
+}
+
 function Resize-Jpeg {
     param(
         [string]$SourcePath,
@@ -403,7 +437,10 @@ function Resize-Jpeg {
         [int]$TargetHeight,
         [string]$ResizeMode,
         [int]$JpegQuality,
-        [int]$OutputDpi
+        [int]$OutputDpi,
+        [double]$CropX = 0.5,
+        [double]$CropY = 0.5,
+        [double]$CropZoom = 1.0
     )
 
     $image = $null
@@ -440,16 +477,12 @@ function Resize-Jpeg {
         $drawHeight = [double]$TargetHeight
 
         if ($ResizeMode -eq "Crop") {
-            $targetRatio = [double]$TargetWidth / [double]$TargetHeight
-            $sourceRatio = [double]$image.Width / [double]$image.Height
-
-            if ($sourceRatio -gt $targetRatio) {
-                $sourceWidth = [double]$image.Height * $targetRatio
-                $sourceX = ([double]$image.Width - $sourceWidth) / 2.0
-            } else {
-                $sourceHeight = [double]$image.Width / $targetRatio
-                $sourceY = ([double]$image.Height - $sourceHeight) / 2.0
-            }
+            $crop = Get-CropSourceRect -ImageWidth $image.Width -ImageHeight $image.Height `
+                -TargetWidth $TargetWidth -TargetHeight $TargetHeight -CropX $CropX -CropY $CropY -CropZoom $CropZoom
+            $sourceX = $crop.X
+            $sourceY = $crop.Y
+            $sourceWidth = $crop.Width
+            $sourceHeight = $crop.Height
         } else {
             $scale = [Math]::Min(
                 [double]$TargetWidth / [double]$image.Width,

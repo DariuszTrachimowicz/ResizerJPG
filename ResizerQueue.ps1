@@ -167,6 +167,71 @@ function Get-ResizerQueueTargetPath {
     return $target
 }
 
+function Get-ResizerCropZone {
+    # Which part of the frame is under the pointer: T/B/L/R letters for edges and corners, M for the inside, '' outside.
+    param([double]$X, [double]$Y, [double]$Left, [double]$Top, [double]$Width, [double]$Height, [double]$Margin = 10)
+    $right = $Left + $Width; $bottom = $Top + $Height
+    # A small frame keeps at least half of each side for moving.
+    $marginX = [Math]::Min($Margin, $Width / 4); $marginY = [Math]::Min($Margin, $Height / 4)
+    if ($X -lt $Left - $marginX -or $X -gt $right + $marginX -or $Y -lt $Top - $marginY -or $Y -gt $bottom + $marginY) { return '' }
+    $zone = ''
+    if ([Math]::Abs($Y - $Top) -le $marginY) { $zone += 'T' } elseif ([Math]::Abs($Y - $bottom) -le $marginY) { $zone += 'B' }
+    if ([Math]::Abs($X - $Left) -le $marginX) { $zone += 'L' } elseif ([Math]::Abs($X - $right) -le $marginX) { $zone += 'R' }
+    if ($zone) { return $zone }
+    return 'M'
+}
+
+function Get-ResizerCropDrag {
+    # Frame after dragging it (zone M) or one of its edges/corners. All values are in displayed pixels.
+    # BaseWidth is the frame width at zoom 1. The opposite edge or corner stays in place; the proportions never change.
+    param(
+        [string]$Zone, [double]$Left, [double]$Top, [double]$Width, [double]$Height, [double]$BaseWidth,
+        [double]$ImageWidth, [double]$ImageHeight, [double]$StartX, [double]$StartY, [double]$X, [double]$Y,
+        [double]$CropX = 0.5, [double]$CropY = 0.5
+    )
+    $aspect = $Width / $Height
+    $right = $Left + $Width; $bottom = $Top + $Height
+    $centreX = $Left + $Width / 2; $centreY = $Top + $Height / 2
+    $newWidth = $Width; $newLeft = $Left; $newTop = $Top
+    if ($Zone -eq 'M') {
+        $newLeft = $Left + $X - $StartX; $newTop = $Top + $Y - $StartY
+    } else {
+        $hasX = $Zone -match '[LR]'; $hasY = $Zone -match '[TB]'
+        $wanted = 0.0
+        # Sizes follow the pointer movement, so a press anywhere in the grab zone does not make the frame jump.
+        $growX = if ($Zone -match 'R') { $X - $StartX } elseif ($Zone -match 'L') { $StartX - $X } else { 0.0 }
+        $growY = if ($Zone -match 'B') { $Y - $StartY } elseif ($Zone -match 'T') { $StartY - $Y } else { 0.0 }
+        if ($hasX -and $hasY) {
+            # A corner follows the pointer movement projected onto the frame diagonal.
+            $wanted = $Width * (1 + ($growX * $Width + $growY * $Height) / ($Width * $Width + $Height * $Height))
+        } elseif ($hasX) { $wanted = $Width + $growX } else { $wanted = ($Height + $growY) * $aspect }
+        $roomX = if ($Zone -match 'R') { $ImageWidth - $Left } elseif ($Zone -match 'L') { $right } else { 2 * [Math]::Min($centreX, $ImageWidth - $centreX) }
+        $roomY = if ($Zone -match 'B') { $ImageHeight - $Top } elseif ($Zone -match 'T') { $bottom } else { 2 * [Math]::Min($centreY, $ImageHeight - $centreY) }
+        $limit = [Math]::Min($BaseWidth, [Math]::Min($roomX, $roomY * $aspect))
+        $newWidth = [Math]::Max($BaseWidth / 4.0, [Math]::Min($limit, $wanted))
+        $newLeft = if ($Zone -match 'R') { $Left } elseif ($Zone -match 'L') { $right - $newWidth } else { $centreX - $newWidth / 2 }
+        $newTop = if ($Zone -match 'B') { $Top } elseif ($Zone -match 'T') { $bottom - $newWidth / $aspect } else { $centreY - $newWidth / $aspect / 2 }
+    }
+    $travelX = $ImageWidth - $newWidth; $travelY = $ImageHeight - $newWidth / $aspect
+    # An axis with less than half a displayed pixel of travel keeps the position the gesture started with (CropX/CropY).
+    return @{
+        CropX = if ($travelX -gt 0.5) { [Math]::Max(0.0, [Math]::Min(1.0, $newLeft / $travelX)) } else { $CropX }
+        CropY = if ($travelY -gt 0.5) { [Math]::Max(0.0, [Math]::Min(1.0, $newTop / $travelY)) } else { $CropY }
+        CropZoom = [Math]::Max(1.0, [Math]::Min(4.0, $BaseWidth / $newWidth))
+    }
+}
+
+function Get-ResizerQueueCrop {
+    # Items without crop fields (CLI, older callers) keep the centred frame.
+    param($Item)
+    $crop = @{ CropX = 0.5; CropY = 0.5; CropZoom = 1.0 }
+    foreach ($name in @($crop.Keys)) {
+        $property = $Item.PSObject.Properties[$name]
+        if ($null -ne $property -and $null -ne $property.Value) { $crop[$name] = [double]$property.Value }
+    }
+    return $crop
+}
+
 function Invoke-ResizerQueueExport {
     param(
         [Parameter(Mandatory=$true)][AllowEmptyCollection()][object[]]$Items,
@@ -197,8 +262,9 @@ function Invoke-ResizerQueueExport {
             $targetPath = Get-UniquePath -Path $targetPath
             $orientation = if ($Ratio -eq 'Auto') { Get-ImageOrientation -SourcePath $item.FullPath } else { '' }
             $size = Get-TargetSizeForRatio -Ratio $Ratio -BaseWidth $TargetWidth -BaseHeight $TargetHeight -Orientation $orientation
+            $crop = Get-ResizerQueueCrop -Item $item
             Resize-Jpeg -SourcePath $item.FullPath -TargetPath $targetPath -TargetWidth $size.Width -TargetHeight $size.Height `
-                -ResizeMode $ResizeMode -JpegQuality $JpegQuality -OutputDpi $OutputDpi
+                -ResizeMode $ResizeMode -JpegQuality $JpegQuality -OutputDpi $OutputDpi @crop
             [void]$folders.Add($destination)
             $done++; $success = $true
         } catch { $failed++; $errorMessage = $_.Exception.Message }
@@ -212,7 +278,7 @@ function Invoke-ResizerQueueExport {
 
 function Get-ResizerPreviewData {
     param([Parameter(Mandatory=$true)][string]$Path, [hashtable]$Options = @{}, [switch]$Original)
-    $settings = @{ Width=2880; Height=1920; Ratio='Auto'; Mode='Pad'; Quality=85; Dpi=72 }
+    $settings = @{ Width=2880; Height=1920; Ratio='Auto'; Mode='Pad'; Quality=85; Dpi=72; CropX=0.5; CropY=0.5; CropZoom=1.0 }
     foreach ($key in $Options.Keys) {
         if (-not $settings.ContainsKey($key)) { throw "Nieznana opcja podgladu: $key" }
         $settings[$key] = $Options[$key]
@@ -236,7 +302,8 @@ function Get-ResizerPreviewData {
             $image.Dispose(); $image = $null
             $temp = Join-Path ([IO.Path]::GetTempPath()) ('resizer-preview-' + [guid]::NewGuid().ToString('N') + '.jpg')
             Resize-Jpeg -SourcePath $Path -TargetPath $temp -TargetWidth $size.Width -TargetHeight $size.Height `
-                -ResizeMode $settings.Mode -JpegQuality $settings.Quality -OutputDpi $settings.Dpi
+                -ResizeMode $settings.Mode -JpegQuality $settings.Quality -OutputDpi $settings.Dpi `
+                -CropX $settings.CropX -CropY $settings.CropY -CropZoom $settings.CropZoom
             $bytes = [IO.File]::ReadAllBytes($temp)
             $width = $size.Width; $height = $size.Height
         }

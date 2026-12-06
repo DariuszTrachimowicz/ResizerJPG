@@ -1,5 +1,13 @@
 # Zmiany
 
+## 2.4.0 - 2026-12-06
+
+- Kadrowanie w trybie `Przytnij`: na podgladzie oryginalu jest ramka kadru w proporcjach wyniku. Mozna ja przesuwac myszka i zmieniac jej wielkosc, ciagnac za naroznik lub bok, suwakiem albo kolkiem myszy (przyblizenie 100-400 %).
+- `Kadr dla wszystkich zdjec` ustawia polozenie ramki w calej kolejce: srodek, gora, dol, lewa albo prawa strona. Reczny kadr pojedynczego zdjecia ma pierwszenstwo, a `Przywroc` go usuwa.
+- Podglad `Wynik` i eksport uzywaja tej samej ramki. Program ostrzega, gdy ramka obejmuje mniej pikseli niz rozmiar wyniku.
+- Bez zmian w trybie `Cale zdjecie`, w profilu Makalu Sklep i w poleceniach: przyciecie bez ustawien nadal bierze srodek zdjecia.
+- Testy geometrii ramki, eksportu wybranego fragmentu i obslugi przeciagania w oknie.
+
 ## 2.3.0 - 2026-12-06
 
 - Pliki zapisuje koder MozJPEG: zapis progresywny, zoptymalizowane tablice i mniejszy plik przy tej samej jakosci. Probkowanie kolorow 2x2 zostaje takie jak w koderze Windows.

@@ -50,6 +50,7 @@ function Show-ResizerWindow {
         Inclusion=@{}; Removed=@{}; Outputs=@(); CustomOutput=$false; Candidate=$null
         Tasks=(New-Object 'Collections.Generic.List[object]'); NetworkTasks=(New-Object 'Collections.Generic.List[object]')
         ScanSequence=0; PreviewSequence=0; PreviewRequest=$null; PendingSelection=''; ExportWatch=$null; DimensionKey=''
+        Crop=@{}; CropDrag=$null; CropDragPath=''; CropDragUndo=$null; ShownOriginalPath=''
     }
     $ui.State=$state; $ui.QueueItems=$photos
     function T([string]$Text) { return [Text.RegularExpressions.Regex]::Unescape($Text) }
@@ -162,6 +163,69 @@ function Show-ResizerWindow {
         $ui.Preview.Width=[Math]::Max(1,$ui.Preview.Source.PixelWidth*$scale)
         $ui.Preview.Height=[Math]::Max(1,$ui.Preview.Source.PixelHeight*$scale)
         $ui.ZoomCaption.Text=if ($ui.Zoom.Value -eq 100) { 'Dopasuj' } else { '{0}%' -f [int]$ui.Zoom.Value }
+        Update-CropOverlay
+    }
+    # Manual frames are kept per photo path, like inclusion, so they survive a rescan.
+    function Get-PhotoCrop($Photo) {
+        if ($null -ne $Photo -and $state.Crop.ContainsKey($Photo.FullPath)) { return $state.Crop[$Photo.FullPath] }
+        $anchor=@(@(0.5,0.5),@(0.5,0.0),@(0.5,1.0),@(0.0,0.5),@(1.0,0.5))[[Math]::Max(0,$ui.CropAnchor.SelectedIndex)]
+        return @{CropX=$anchor[0];CropY=$anchor[1];CropZoom=1.0}
+    }
+    function Get-PhotoCropRect($Photo) {
+        $options=Get-ExportOptions
+        $target=Get-TargetSizeForRatio $options.Ratio $options.Width $options.Height $Photo.Orientation
+        $crop=Get-PhotoCrop $Photo
+        $rect=Get-CropSourceRect -ImageWidth $Photo.OriginalWidth -ImageHeight $Photo.OriginalHeight -TargetWidth $target.Width -TargetHeight $target.Height @crop
+        return [pscustomobject]@{Rect=$rect;Target=$target}
+    }
+    function Update-CropOverlay {
+        $photo=$ui.Sources.SelectedItem
+        $visible=$ui.Mode.SelectedIndex -eq 1 -and [bool]$ui.Before.IsChecked -and $null -ne $photo -and $state.ShownOriginalPath -eq $photo.FullPath -and $null -ne $ui.Preview.Source -and $photo.OriginalWidth -gt 0 -and $photo.OriginalHeight -gt 0
+        if ($visible) {
+            try {
+                $rect=(Get-PhotoCropRect $photo).Rect
+                $width=$ui.Preview.Width; $height=$ui.Preview.Height
+                $scaleX=$width/$photo.OriginalWidth; $scaleY=$height/$photo.OriginalHeight
+                $frame=New-Object Windows.Rect(($rect.X*$scaleX),($rect.Y*$scaleY),($rect.Width*$scaleX),($rect.Height*$scaleY))
+                $shade=New-Object Windows.Media.GeometryGroup
+                $shade.Children.Add((New-Object Windows.Media.RectangleGeometry((New-Object Windows.Rect(0,0,$width,$height)))))
+                $shade.Children.Add((New-Object Windows.Media.RectangleGeometry($frame)))
+                $ui.CropShade.Data=$shade
+                [Windows.Controls.Canvas]::SetLeft($ui.CropFrame,$frame.X); [Windows.Controls.Canvas]::SetTop($ui.CropFrame,$frame.Y)
+                $ui.CropFrame.Width=$frame.Width; $ui.CropFrame.Height=$frame.Height
+                $handles=New-Object Windows.Media.GeometryGroup; $handles.FillRule='Nonzero'
+                foreach ($hx in @($frame.Left,($frame.Left+$frame.Width/2),$frame.Right)) {
+                    foreach ($hy in @($frame.Top,($frame.Top+$frame.Height/2),$frame.Bottom)) {
+                        if ($hx -eq ($frame.Left+$frame.Width/2) -and $hy -eq ($frame.Top+$frame.Height/2)) { continue }
+                        $handles.Children.Add((New-Object Windows.Media.RectangleGeometry((New-Object Windows.Rect(($hx-5),($hy-5),10,10)))))
+                    }
+                }
+                $ui.CropHandles.Data=$handles
+            } catch { $visible=$false }
+        }
+        $ui.CropOverlay.Visibility=if ($visible) { 'Visible' } else { 'Collapsed' }
+    }
+    function Update-CropUi {
+        $photo=$ui.Sources.SelectedItem
+        $ui.CropPanel.Visibility=if ($ui.Mode.SelectedIndex -eq 1) { 'Visible' } else { 'Collapsed' }
+        $crop=Get-PhotoCrop $photo
+        $wasUpdating=$state.Updating; $state.Updating=$true
+        try { $ui.CropZoom.Value=[Math]::Round($crop.CropZoom*100) } finally { $state.Updating=$wasUpdating }
+        $ui.CropZoomCaption.Text='{0} %' -f [int][Math]::Round($crop.CropZoom*100)
+        $ui.CropZoom.IsEnabled=$null -ne $photo
+        $ui.CropReset.IsEnabled=$null -ne $photo -and $state.Crop.ContainsKey($photo.FullPath)
+        $hint=T 'Na podgl\u0105dzie \u201eOrygina\u0142\u201d przesu\u0144 ramk\u0119 myszk\u0105 albo zmie\u0144 jej wielko\u015b\u0107, ci\u0105gn\u0105c za naro\u017cnik lub bok.'
+        if ($null -ne $photo -and $ui.Mode.SelectedIndex -eq 1) {
+            try {
+                $info=Get-PhotoCropRect $photo
+                if ($info.Rect.Width+0.5 -lt $info.Target.Width) { $hint+=T (' Kadr ma {0} x {1} px, mniej ni\u017c wynik: zdj\u0119cie zostanie powi\u0119kszone.' -f [int]$info.Rect.Width,[int]$info.Rect.Height) }
+            } catch { }
+        }
+        $ui.CropHint.Text=$hint
+        Update-CropOverlay
+    }
+    function Set-PhotoCrop($Photo,[double]$X,[double]$Y,[double]$Zoom) {
+        $state.Crop[$Photo.FullPath]=@{CropX=[Math]::Max(0.0,[Math]::Min(1.0,$X));CropY=[Math]::Max(0.0,[Math]::Min(1.0,$Y));CropZoom=[Math]::Max(1.0,[Math]::Min(4.0,$Zoom))}
     }
 
     # Workers communicate plain data; only the dispatcher touches WPF.
@@ -208,6 +272,8 @@ switch ($kind) {
     }
     function Request-Preview {
         if ($state.Updating -or $state.Closed) { return }
+        # Every settings change comes through here; a frame drag started under the old settings ends.
+        Stop-CropDrag
         $state.PreviewSequence++
         $selected=$ui.Sources.SelectedItem; $state.PreviewRequest=$null
         if ($null -eq $selected) {
@@ -215,7 +281,7 @@ switch ($kind) {
             $ui.EmptyText.Text=if ($state.Scanning) { 'Skanowanie...' } else { T 'Brak zdj\u0119\u0107' }
             $ui.PhotoName.Text=''; $ui.PhotoDimensions.Text=''; $ui.PreviewTitle.Text='Podglad'
             if ($ui.ContainsKey('SourcePath')) { $ui.SourcePath.Text='' }
-            Update-Output; Update-Counts; return
+            Update-Output; Update-Counts; Update-CropUi; return
         }
         $ui.PhotoName.Text=$selected.Name; $ui.PhotoName.ToolTip=$selected.FullPath
         $ui.SourcePath.Text=$selected.FullPath
@@ -230,10 +296,10 @@ switch ($kind) {
                 foreach ($photo in $photos) { Set-PhotoDetails $photo $options }
                 $state.DimensionKey=$key
             }
-            $state.PreviewRequest=@{Path=$selected.FullPath;Options=$options;Original=[bool]$ui.Before.IsChecked;Token=$state.PreviewSequence}
+            $state.PreviewRequest=@{Path=$selected.FullPath;Options=($options+(Get-PhotoCrop $selected));Original=[bool]$ui.Before.IsChecked;Token=$state.PreviewSequence}
             $state.PreviewBusy=$true; $previewTimer.Stop(); $previewTimer.Start()
         } catch { $state.PreviewBusy=$false; $ui.Status.Text=$_.Exception.Message }
-        Update-Output; Update-Counts
+        Update-Output; Update-Counts; Update-CropUi
     }
     function Set-PhotoDetails($Photo,$Options) {
         if ($Photo.Error) { $Photo.Details=T 'B\u0142\u0105d odczytu'; return }
@@ -336,7 +402,7 @@ switch ($kind) {
                         $data=$result[0]
                         $ui.Preview.Source=Bitmap-Bytes $data.Bytes; $ui.EmptyPreview.Visibility='Collapsed'
                         $ui.PhotoDimensions.Text=if ($task.Data.Original) { '{0} x {1} px | Oryginal' -f $data.SourceWidth,$data.SourceHeight } else { '{0} x {1} px | JPG {2} | {3} DPI' -f $data.TargetWidth,$data.TargetHeight,$task.Data.Options.Quality,$task.Data.Options.Dpi }
-                        $state.PreviewBusy=$false; Update-Zoom
+                        $state.PreviewBusy=$false; $state.ShownOriginalPath=if ($task.Data.Original) { [string]$task.Data.Path } else { '' }; Update-Zoom
                     }
                     'Export' {
                         $data=$result[0]; $state.Busy=$false; $state.Cancelling=$false; $state.Outputs=@($data.OutputFolders)
@@ -406,13 +472,111 @@ switch ($kind) {
         try { $ui.FitPad.IsChecked=$ui.Mode.SelectedIndex -eq 0; $ui.FitCrop.IsChecked=$ui.Mode.SelectedIndex -eq 1 } finally { $state.Updating=$false }
         Set-Custom; Request-Preview
     })
+    $ui.CropAnchor.Add_SelectionChanged({ if (-not $state.Updating -and $state.Ready) { Request-Preview } })
+    $ui.CropZoom.Add_ValueChanged({
+        $photo=$ui.Sources.SelectedItem
+        if ($state.Updating -or $null -eq $photo) { return }
+        # The slider wins over a running drag; read it first, because ending the drag refreshes the slider.
+        $zoom=$ui.CropZoom.Value/100.0
+        Stop-CropDrag
+        $crop=Get-PhotoCrop $photo
+        Set-PhotoCrop $photo $crop.CropX $crop.CropY $zoom
+        # The original with its frame needs no new render; the result does.
+        if ($ui.After.IsChecked) { Request-Preview } else { Update-CropUi }
+    })
+    $ui.CropEdit.Add_Click({ $ui.Before.IsChecked=$true })
+    $ui.CropReset.Add_Click({
+        $photo=$ui.Sources.SelectedItem
+        if ($null -eq $photo) { return }
+        Stop-CropDrag
+        $state.Crop.Remove($photo.FullPath)
+        if ($ui.After.IsChecked) { Request-Preview } else { Update-CropUi }
+    })
+    # Pointer positions are passed in, so the same code serves the mouse and the window test.
+    function Start-CropDrag([double]$X,[double]$Y) {
+        if ($null -eq $ui.Sources.SelectedItem -or $state.Busy) { return $false }
+        $left=[Windows.Controls.Canvas]::GetLeft($ui.CropFrame); $top=[Windows.Controls.Canvas]::GetTop($ui.CropFrame)
+        $zone=Get-ResizerCropZone -X $X -Y $Y -Left $left -Top $top -Width $ui.CropFrame.Width -Height $ui.CropFrame.Height
+        if (-not $zone) { return $false }
+        $state.CropDragPath=$ui.Sources.SelectedItem.FullPath
+        $current=Get-PhotoCrop $ui.Sources.SelectedItem
+        # Set only for a photo without a manual frame: the rectangle to compare with when the gesture ends.
+        $state.CropDragUndo=if ($state.Crop.ContainsKey($state.CropDragPath)) { $null } else { @{Start=(Get-PhotoCropRect $ui.Sources.SelectedItem).Rect;Last=$null} }
+        $state.CropDrag=@{CropX=$current.CropX;CropY=$current.CropY;Zone=$zone;Left=$left;Top=$top;Width=$ui.CropFrame.Width;Height=$ui.CropFrame.Height;StartX=$X;StartY=$Y
+            BaseWidth=$ui.CropFrame.Width*(Get-PhotoCrop $ui.Sources.SelectedItem).CropZoom;ImageWidth=$ui.Preview.Width;ImageHeight=$ui.Preview.Height}
+        return $true
+    }
+    function Move-CropDrag([double]$X,[double]$Y) {
+        $photo=$ui.Sources.SelectedItem
+        if ($null -eq $state.CropDrag) { return }
+        # The gesture belongs to the photo it started on; another selection or an export ends it.
+        # A resized preview makes the remembered geometry stale, so it ends the gesture too.
+        if ($null -eq $photo -or $photo.FullPath -ne $state.CropDragPath -or $state.Busy -or $ui.Preview.Width -ne $state.CropDrag.ImageWidth -or $ui.Preview.Height -ne $state.CropDrag.ImageHeight) { Stop-CropDrag; return }
+        $drag=$state.CropDrag
+        $crop=Get-ResizerCropDrag @drag -X $X -Y $Y
+        # A gesture that does not move the frame must not turn the queue-wide setting into a manual frame.
+        $before=(Get-PhotoCropRect $photo).Rect
+        $after=Get-CropSourceRect -ImageWidth $photo.OriginalWidth -ImageHeight $photo.OriginalHeight -TargetWidth $before.Width -TargetHeight $before.Height @crop
+        if ([Math]::Abs($after.X-$before.X) -lt 1e-6 -and [Math]::Abs($after.Y-$before.Y) -lt 1e-6 -and [Math]::Abs($after.Width-$before.Width) -lt 1e-6 -and [Math]::Abs($after.Height-$before.Height) -lt 1e-6) { return }
+        if ($null -ne $state.CropDragUndo) { $state.CropDragUndo.Last=$after }
+        Set-PhotoCrop $photo $crop.CropX $crop.CropY $crop.CropZoom
+        Update-CropUi
+    }
+    function Stop-CropDrag {
+        if ($null -eq $state.CropDrag) { return }
+        # A gesture that ends where it started leaves the photo on the queue-wide setting.
+        $undo=$state.CropDragUndo
+        if ($null -ne $undo -and $null -ne $undo.Last -and [Math]::Abs($undo.Last.X-$undo.Start.X) -lt 1e-6 -and [Math]::Abs($undo.Last.Y-$undo.Start.Y) -lt 1e-6 -and [Math]::Abs($undo.Last.Width-$undo.Start.Width) -lt 1e-6) { $state.Crop.Remove($state.CropDragPath) }
+        $state.CropDrag=$null; $state.CropDragPath=''; $state.CropDragUndo=$null
+        if ($ui.CropOverlay.IsMouseCaptured) { $ui.CropOverlay.ReleaseMouseCapture() }
+        Update-CropUi
+    }
+    $ui.CropDrag=@{Start={ param($x,$y) Start-CropDrag $x $y };Move={ param($x,$y) Move-CropDrag $x $y };Stop={ Stop-CropDrag }}
+    $ui.CropOverlay.Add_MouseLeftButtonDown({
+        param($sender,$eventArgs)
+        $start=$eventArgs.GetPosition($ui.CropOverlay)
+        if (Start-CropDrag $start.X $start.Y) { if (-not $ui.CropOverlay.CaptureMouse()) { Stop-CropDrag }; $eventArgs.Handled=$true }
+    })
+    $ui.CropOverlay.Add_MouseMove({
+        param($sender,$eventArgs)
+        $photo=$ui.Sources.SelectedItem
+        $position=$eventArgs.GetPosition($ui.CropOverlay)
+        if ($null -eq $state.CropDrag -or $null -eq $photo) {
+            $zone=Get-ResizerCropZone -X $position.X -Y $position.Y -Left ([Windows.Controls.Canvas]::GetLeft($ui.CropFrame)) -Top ([Windows.Controls.Canvas]::GetTop($ui.CropFrame)) -Width $ui.CropFrame.Width -Height $ui.CropFrame.Height
+            $ui.CropOverlay.Cursor=switch -Regex ($zone) { '^(TL|BR)$' { [Windows.Input.Cursors]::SizeNWSE; break } '^(TR|BL)$' { [Windows.Input.Cursors]::SizeNESW; break } '^[LR]$' { [Windows.Input.Cursors]::SizeWE; break } '^[TB]$' { [Windows.Input.Cursors]::SizeNS; break } '^M$' { [Windows.Input.Cursors]::SizeAll; break } default { [Windows.Input.Cursors]::Arrow } }
+            return
+        }
+        Move-CropDrag $position.X $position.Y
+    })
+    $ui.CropOverlay.Add_MouseLeftButtonUp({
+        param($sender,$eventArgs)
+        $position=$eventArgs.GetPosition($ui.CropOverlay)
+        Move-CropDrag $position.X $position.Y
+        $ui.CropOverlay.ReleaseMouseCapture()
+    })
+    $ui.CropOverlay.Add_LostMouseCapture({ Stop-CropDrag })
+    $ui.CropOverlay.Add_MouseWheel({
+        param($sender,$eventArgs)
+        if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) { return }
+        if ($state.Busy) { return }
+        Stop-CropDrag
+        # The step starts from the stored zoom: the slider snaps to 5 % and cannot show a dragged 100.4 %.
+        $photo=$ui.Sources.SelectedItem
+        if ($null -eq $photo) { return }
+        $crop=Get-PhotoCrop $photo
+        $zoom=[Math]::Round([Math]::Max(1.0,[Math]::Min(4.0,$crop.CropZoom+$(if ($eventArgs.Delta -gt 0) { 0.05 } else { -0.05 }))),4)
+        if ($zoom -eq $crop.CropZoom) { return }
+        Set-PhotoCrop $photo $crop.CropX $crop.CropY $zoom
+        Update-CropUi
+        $eventArgs.Handled=$true
+    })
     $ui.Before.Add_Checked({ if ($state.Ready) { Request-Preview } })
     $ui.After.Add_Checked({ if ($state.Ready) { Request-Preview } })
     $ui.Sources.Add_SelectionChanged({
         if ($state.Updating) { return }
         $state.Updating=$true; $ui.Filmstrip.SelectedItem=$ui.Sources.SelectedItem; $state.Updating=$false
         if ($null -ne $ui.Filmstrip.SelectedItem) { $ui.Filmstrip.ScrollIntoView($ui.Filmstrip.SelectedItem) }
-        $ui.Zoom.Value=100; Request-Preview
+        Stop-CropDrag; $ui.Zoom.Value=100; Request-Preview
     })
     $ui.Filmstrip.Add_SelectionChanged({ if (-not $state.Updating -and $null -ne $ui.Filmstrip.SelectedItem) { $ui.Sources.SelectedItem=$ui.Filmstrip.SelectedItem; $ui.Sources.ScrollIntoView($ui.Sources.SelectedItem) } })
     $ui.PrevPhoto.Add_Click({ if ($ui.Sources.SelectedIndex -gt 0) { $ui.Sources.SelectedIndex--; $ui.Sources.ScrollIntoView($ui.Sources.SelectedItem) } })
@@ -451,7 +615,7 @@ switch ($kind) {
     })
     $ui.ClearSources.Add_Click({
         foreach ($task in $state.Tasks.ToArray()) { if ($task.Kind -eq 'Scan') { $task.Control.Cancel=$true } }
-        $state.ScanSequence++; $state.Scanning=$false; $state.Paths.Clear(); $state.Removed.Clear(); $state.Inclusion.Clear(); $state.ItemByPath.Clear()
+        $state.ScanSequence++; $state.Scanning=$false; $state.Paths.Clear(); $state.Removed.Clear(); $state.Inclusion.Clear(); $state.ItemByPath.Clear(); $state.Crop.Clear()
         $photos.Clear(); $ui.Progress.IsIndeterminate=$false; $ui.Progress.Value=0; $ui.Status.Text='Gotowe do pracy'; Request-Preview; Update-Counts
     })
     $ui.ChooseOutput.Add_Click({
@@ -515,7 +679,7 @@ switch ($kind) {
         try {
             $options=Get-ExportOptions
             $snapshot=@(foreach ($photo in $included) {
-                [pscustomobject]@{FullPath=$photo.FullPath;SourceRoot=$photo.SourceRoot;SourcePath=$photo.SourcePath;SourceName=$photo.SourceName;RelativePath=$photo.RelativePath;Name=$photo.Name;Orientation=$photo.Orientation;Width=$photo.OriginalWidth;Height=$photo.OriginalHeight;Error=$photo.Error}
+                [pscustomobject](@{FullPath=$photo.FullPath;SourceRoot=$photo.SourceRoot;SourcePath=$photo.SourcePath;SourceName=$photo.SourceName;RelativePath=$photo.RelativePath;Name=$photo.Name;Orientation=$photo.Orientation;Width=$photo.OriginalWidth;Height=$photo.OriginalHeight;Error=$photo.Error}+(Get-PhotoCrop $photo))
             })
             $destination=if ($state.CustomOutput) { $ui.Output.Text.Trim() } else { '' }
             foreach ($item in $snapshot) { [void](Get-ResizerQueueTargetPath -Item $item -DestinationFolder $destination) }
@@ -532,6 +696,7 @@ switch ($kind) {
         $ui.Log.Clear(); $ui.Progress.IsIndeterminate=$false; $ui.Progress.Value=0
         $ui.Status.Text=T ('Eksport {0} zdj\u0119\u0107...' -f $included.Count)
         Announce-Status
+        Stop-CropDrag
         Start-Work 'Export' @{Items=$snapshot;Options=$options;Destination=$destination} 0
         Set-ControlState
     })
